@@ -30,7 +30,7 @@ async function run() {
       tool: toolName, workspaceTool: repositoryToolName, workspaceOptIn: 'VISION_WORKSPACE at start',
       sessions: true, arbitraryCommands: false, mcp: false })
     case 'tools': return json([{ name: toolName, input: { text: 'string' }, sideEffects: false },
-      { name: repositoryToolName, optional: true, input: { operation: 'list | map | search | symbol | read',
+      { name: repositoryToolName, optional: true, input: { operation: 'list | map | find | search | symbol | read',
         path: 'string', query: 'string', start: 'string', count: 'string' }, sideEffects: false }])
     case 'start': return console.log(await start(config))
     case 'history': return json(await history(config, id))

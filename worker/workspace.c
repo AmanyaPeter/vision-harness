@@ -117,18 +117,29 @@ static void quoted(const char *value, size_t size) {
 }
 
 struct scan {
-    int root, visited, results, truncated, symbols;
+    int root, visited, results, truncated, symbols, filenames;
     const char *query;
 };
 
-static void hit(struct scan *state, const char *path, int line, const char *text, size_t size) {
+static int continuation_byte(unsigned char byte) {
+    return (byte & 0xc0) == 0x80;
+}
+
+static void hit(struct scan *state, const char *path, int line, const char *text, size_t size, const char *match) {
     if (state->results++ >= MAX_MATCHES) { state->truncated = 1; return; }
     printf("{\"path\":");
     quoted(path, strlen(path));
     if (line > 0) {
+        size_t offset = match ? (size_t)(match - text) : 0;
+        size_t from = offset > 80 ? offset - 80 : 0;
+        if (size > MAX_LINE && from > size - MAX_LINE) from = size - MAX_LINE;
+        while (from > 0 && continuation_byte((unsigned char)text[from])) from++;
+        size_t through = size - from > MAX_LINE ? from + MAX_LINE : size;
+        while (through < size && continuation_byte((unsigned char)text[through])) through--;
         printf(",\"line\":%d,\"text\":", line);
-        quoted(text, size > MAX_LINE ? MAX_LINE : size);
-        if (size > MAX_LINE) printf(",\"clipped\":true");
+        quoted(text + from, through - from);
+        if (match) printf(",\"byteColumn\":%zu", offset + 1);
+        if (from || through < size) printf(",\"clipped\":true");
     }
     puts("}");
 }
@@ -137,15 +148,15 @@ static int identifier(unsigned char ch) {
     return isalnum(ch) || ch == '_' || ch == '$';
 }
 
-static int contains_symbol(const char *line, const char *symbol) {
+static const char *find_symbol(const char *line, const char *symbol) {
     size_t length = strlen(symbol);
     const char *found = line;
     while ((found = strstr(found, symbol))) {
         if ((found == line || !identifier((unsigned char)found[-1])) &&
-            !identifier((unsigned char)found[length])) return 1;
+            !identifier((unsigned char)found[length])) return found;
         found += length;
     }
-    return 0;
+    return NULL;
 }
 
 static int inspect_file(struct scan *state, const char *path, int start, int count) {
@@ -171,10 +182,10 @@ static int inspect_file(struct scan *state, const char *path, int start, int cou
     for (int number = 1; *line && !state->truncated; number++) {
         char *end = strchr(line, '\n');
         if (end) *end = 0;
-        int match = start ? number >= start && number - start < count :
-            state->symbols ? contains_symbol(line, state->query) : strstr(line, state->query) != NULL;
-        if (match)
-            hit(state, path, number, line, strlen(line));
+        const char *match = start ? NULL :
+            state->symbols ? find_symbol(line, state->query) : strstr(line, state->query);
+        if (start ? (number >= start && number - start < count) : match != NULL)
+            hit(state, path, number, line, strlen(line), match);
         if (!end || (start && number - start >= count - 1)) break;
         line = end + 1;
     }
@@ -198,8 +209,10 @@ static void walk(struct scan *state, const char *prefix, int depth) {
         if (S_ISDIR(st.st_mode)) {
             if (depth < MAX_DEPTH) walk(state, path, depth + 1);
         } else if (S_ISREG(st.st_mode) && st.st_nlink == 1 && admitted_file(entry->d_name)) {
-            if (state->query) inspect_file(state, path, 0, 0);
-            else hit(state, path, 0, NULL, 0);
+            if (state->filenames) {
+                if (strstr(path, state->query)) hit(state, path, 0, NULL, 0, NULL);
+            } else if (state->query) inspect_file(state, path, 0, 0);
+            else hit(state, path, 0, NULL, 0, NULL);
         }
     }
     closedir(directory);
@@ -237,9 +250,10 @@ int main(int argc, char **argv) {
     struct scan state = {.root = open("/workspace", O_PATH | O_DIRECTORY | O_CLOEXEC)};
     if (state.root < 0 || argc < 2) return 3;
     if (argc == 2 && strcmp(argv[1], "list") == 0) walk(&state, "", 0);
-    else if (argc == 3 && (strcmp(argv[1], "search") == 0 || strcmp(argv[1], "symbol") == 0)
+    else if (argc == 3 && (strcmp(argv[1], "search") == 0 || strcmp(argv[1], "symbol") == 0 || strcmp(argv[1], "find") == 0)
         && *argv[2] && strlen(argv[2]) <= 128) {
         state.symbols = strcmp(argv[1], "symbol") == 0;
+        state.filenames = strcmp(argv[1], "find") == 0;
         state.query = argv[2];
         walk(&state, "", 0);
     } else if (argc == 5 && strcmp(argv[1], "read") == 0 && admitted_path(argv[2])) {

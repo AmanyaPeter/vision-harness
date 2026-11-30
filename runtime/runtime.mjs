@@ -149,7 +149,7 @@ function decode(stdout) {
       const tool = ['vision_count_words', repositoryToolName].includes(event.tool) ? event.tool : 'unknown'
       const operation = event.input?.operation
       events.push({ type: 'tool_call', tool,
-        ...(tool === repositoryToolName && ['list', 'map', 'search', 'symbol', 'read'].includes(operation) && { operation }) })
+        ...(tool === repositoryToolName && ['list', 'map', 'find', 'search', 'symbol', 'read'].includes(operation) && { operation }) })
     }
     if (event.type === 'tool_result') events.push({ type: 'tool_result', status: event.status === 'completed' ? 'completed' : 'error' })
     if (event.type === 'status' && event.phase === 'step_end' && event.usage && typeof event.usage === 'object') {

@@ -21,8 +21,8 @@ export async function identifyWorkspace(path) {
 function operationArguments({ operation, path, query, start, count, outside }, probe) {
   if (operation === 'list' || operation === 'map') return ['list']
   if (operation === 'probe' && probe) return ['probe', outside ?? '/outside/marker.txt']
-  if (operation === 'search' && typeof query === 'string' && query.trim() && Buffer.byteLength(query) <= 128
-      && !query.includes('\0')) return ['search', query]
+  if ((operation === 'search' || operation === 'find') && typeof query === 'string' && query.trim() && Buffer.byteLength(query) <= 128
+      && !query.includes('\0')) return [operation, query]
   if (operation === 'symbol' && typeof query === 'string' && /^[A-Za-z_$][A-Za-z0-9_$]{0,79}$/u.test(query)) {
     return ['symbol', query]
   }
