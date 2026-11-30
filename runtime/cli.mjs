@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+import { configuration, history, runChild, runtimeExecutable, start, submit } from './runtime.mjs'
+import { toolName } from './plugin.mjs'
+
+async function readTask(limit) {
+  const chunks = []
+  let bytes = 0
+  for await (const chunk of process.stdin) {
+    bytes += chunk.length
+    if (bytes > limit) throw new Error('Task exceeds the configured byte limit')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+async function run() {
+  const [command = 'help', id, ...rest] = process.argv.slice(2)
+  if (command === 'help' || command === '--help') {
+    console.log('vision start | submit ID < task | resume ID < task | history ID | config | tools | capabilities | diagnostics')
+    return
+  }
+  const config = configuration()
+  const needsId = ['submit', 'resume', 'history'].includes(command)
+  if (rest.length || (needsId ? !id : id !== undefined)) throw new Error('Invalid arguments. See vision help.')
+  const json = value => console.log(JSON.stringify(value, null, 2))
+  switch (command) {
+    case 'config': return json(config)
+    case 'capabilities': return json({ provider: 'DeepSeek Messages', mode: 'read-only',
+      tool: toolName, sessions: true, arbitraryCommands: false, mcp: false })
+    case 'tools': return json([{ name: toolName, input: { text: 'string' }, sideEffects: false }])
+    case 'start': return console.log(await start(config))
+    case 'history': return json(await history(config, id))
+    case 'diagnostics': {
+      const result = await runChild({ command: process.execPath, args: [runtimeExecutable(), '--version'],
+        cwd: '/', env: {}, timeoutMs: 5000 })
+      if (result.code !== 0) throw new Error('DeepSeek Harness version check failed')
+      return json({ node: process.version, harness: result.stdout.trim(), platform: process.platform })
+    }
+    case 'submit':
+    case 'resume': {
+      const signal = new AbortController()
+      const cancel = () => signal.abort()
+      process.once('SIGTERM', cancel)
+      process.once('SIGINT', cancel)
+      try {
+        const task = await readTask(config.maxTaskBytes)
+        console.log(await submit(config, id, task, { secret: process.env.DEEPSEEK_API_KEY,
+          resume: command === 'resume', signal: signal.signal }))
+      } finally {
+        process.removeListener('SIGTERM', cancel)
+        process.removeListener('SIGINT', cancel)
+      }
+      return
+    }
+    default: throw new Error('Unknown command. See vision help.')
+  }
+}
+
+run().catch(error => {
+  const safeCodes = new Set(['ENOENT', 'EACCES', 'EPERM', 'ENOTDIR'])
+  console.error(safeCodes.has(error.code) ? `Vision state is unavailable (${error.code}).` : error.message)
+  process.exitCode = 1
+})
