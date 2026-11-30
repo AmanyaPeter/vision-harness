@@ -3,15 +3,32 @@
   "repositories": [
     {
       "repository": "openai/codex",
-      "commit": "89a5bb31f4361320383befc586c1c596893c6f7c",
+      "commit": "dac56a1ca21a31ce29501061ed7b2a131733e3f7",
       "license": "Apache-2.0",
       "evidence": [
         "README.md",
         "LICENSE",
-        "codex-rs/core/src/mcp.rs"
+        "codex-rs/core/src/session/mod.rs",
+        "codex-rs/core/src/compact.rs",
+        "codex-rs/core/src/skills.rs",
+        "codex-rs/core/src/tools/registry.rs",
+        "codex-rs/core/src/exec.rs",
+        "codex-rs/protocol/src/protocol.rs",
+        "codex-rs/core/src/session/turn.rs",
+        "codex-rs/core/src/session/turn_context.rs",
+        "codex-rs/core/src/session/turn_input.rs",
+        "codex-rs/core/src/session/compaction_replacement.rs",
+        "codex-rs/core/src/client.rs",
+        "codex-rs/core/src/client_common.rs",
+        "codex-rs/core/src/tools/handlers/apply_patch.rs",
+        "codex-rs/core/src/tools/handlers/plan.rs",
+        "codex-rs/tui/src/app.rs",
+        "codex-rs/core/src/agent/control.rs",
+        "codex-rs/core/src/rollout.rs"
       ],
       "disposition": "reference",
-      "assessment": "McpManager uses an explicit disabled state and manager ownership. Review tool approvals and lifecycle interfaces before porting any behavior."
+      "assessment": "The turn module owns lifecycle, registry separates tool exposure from execution, and the protocol separates events from presentation. Review the dedicated dissection.",
+      "previous_review_commit": "89a5bb31f4361320383befc586c1c596893c6f7c"
     },
     {
       "repository": "yukitakasama/better-deepseek-harness-codex",
@@ -106,10 +123,16 @@
       "evidence": [
         "README.md",
         "LICENSE",
-        "skills/rea-analysis/SKILL.md"
+        "skills/rea-analysis/SKILL.md",
+        "src/server/createServer.ts",
+        "src/application/EvidenceLedger.ts",
+        "src/native/NativeMacOSProvider.ts",
+        "src/application/LinuxHopper.ts",
+        "src/domain/staticRuntimeCorrelation.ts",
+        "src/server/sessionToolPolicies.ts"
       ],
       "disposition": "hold",
-      "assessment": "The repository contains a research skill workflow. Require explicit authorization and owned fixtures before evaluating any behavior. No integration is proposed in Phase 0."
+      "assessment": "Implemented MCP, evidence ledgers, provider abstraction and correlation are visible in code. Keep the audit as evidence only and defer any authorized integration to an isolated service."
     },
     {
       "repository": "block/goose",
@@ -158,6 +181,240 @@
       ],
       "disposition": "candidate",
       "assessment": "The server source and workspace manifest provide protocol primitives and a conformance reference. Prefer the version already used by upstream and verify terms per component."
+    },
+    {
+      "repository": "deepseek-ai/deepseek-harness",
+      "commit": "841f76d3c51966375ebed9b25512ebce4ac02079",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "packages/llm/llm-deepseek/src/adapter.ts"
+      ],
+      "disposition": "adopt",
+      "assessment": "Retain the published agent loop and native provider. The adapter preserves Messages SSE and replay metadata."
+    },
+    {
+      "repository": "Fission21/deepseek-code-agent",
+      "commit": "c1ece90e468f23443ef61fd8259b81466c275f5c",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        ".agents/plugins/marketplace.json"
+      ],
+      "disposition": "reference",
+      "assessment": "The marketplace manifest describes donor plugins and separates packaging from runtime. Source screening at this ref focused on composition, not claims in measurement reports."
+    },
+    {
+      "repository": "Zbrooklyn/dsh-codex-mcp",
+      "commit": "ede9de3630713784bbbce90217b4d0c6d640e9c9",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "src/index.js",
+        "test/resolve.test.mjs"
+      ],
+      "disposition": "defer",
+      "assessment": "The apply function injects tools and bridges another agent tool surface. The resolver has dedicated tests, but delegation crosses a permission and credential boundary."
+    },
+    {
+      "repository": "Harinlen/DeepCLI",
+      "commit": "9f23fff1269c47189ef09352ea10574a49f401e8",
+      "license": "MIT (root)",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "src/cli/src/main.ts",
+        "src/kernel/kernel/agent_hub/server.py"
+      ],
+      "disposition": "reference",
+      "assessment": "AgentHubWebSocketServer proxies runtime requests and computes contract-specific timeouts. Preserve timeout classification without inheriting a second transport."
+    },
+    {
+      "repository": "Awenlaw/CodeWhale",
+      "commit": "5ac75add4d17c64c56f2af8b801ed545d3d4b260",
+      "license": "MIT (root)",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "Cargo.toml",
+        "crates/cli/src/main.rs",
+        "crates/tui/src/commands/groups/core/agent.rs"
+      ],
+      "disposition": "reference",
+      "assessment": "The CLI entry and TUI command parser separate process startup and agent control. Evaluate UI only after the underlying protocol is stable."
+    },
+    {
+      "repository": "janloooo/deepseek-agent",
+      "commit": "9d21c2eff30fc671c2a141c62a19a5ff045faa87",
+      "license": "MIT (code); separate model license",
+      "evidence": [
+        "README.md",
+        "LICENSE-CODE",
+        "LICENSE-MODEL",
+        "DEEPSEEK.md"
+      ],
+      "disposition": "reject",
+      "assessment": "This tree contains model evaluation material and separate model terms. It is not a suitable harness runtime dependency."
+    },
+    {
+      "repository": "earendil-works/pi",
+      "commit": "b64d800943c021650d7fe37ed1576aa80f60abd2",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "packages/agent/src/agent-loop.ts"
+      ],
+      "disposition": "reference",
+      "assessment": "The agent-loop module has a small tool/result/continuation boundary. Useful for a reference test on cancellation and structured tool-call recovery."
+    },
+    {
+      "repository": "bytedance/deer-flow",
+      "commit": "98abc267284da83602536cfacf8a64802ecfe5fc",
+      "license": "MIT (root)",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "backend/packages/harness/deerflow/agents/lead_agent/agent.py"
+      ],
+      "disposition": "defer",
+      "assessment": "LeadAgentAssembly composes execution and subagent release policy. Avoid taking the broader service stack for the first delegated task."
+    },
+    {
+      "repository": "SWE-agent/SWE-agent",
+      "commit": "3ea751c087f32b16e039a2233dd6eefecef325d5",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "sweagent/agent/agents.py"
+      ],
+      "disposition": "reference",
+      "assessment": "The Agent implementation is useful as a reproducible repository-task evaluation reference. Study task setup and failure labeling before bringing in the runner."
+    },
+    {
+      "repository": "tree-sitter/tree-sitter",
+      "commit": "b5c74b4d907e2b9b8fdc88f914d7abe9144486a1",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "lib/src/parser.c"
+      ],
+      "disposition": "candidate",
+      "assessment": "The core parser maintains reusable syntax trees. Keep language grammars and incremental invalidation explicit if a symbol index needs them."
+    },
+    {
+      "repository": "microsoft/playwright",
+      "commit": "84c4929193d424ed903e89a23e94af89890142ab",
+      "license": "Apache-2.0",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "packages/playwright-core/src/server/browserContext.ts"
+      ],
+      "disposition": "defer",
+      "assessment": "BrowserContext owns context-level isolation and page tracking. Use a separately provisioned browser worker with a network budget."
+    },
+    {
+      "repository": "ast-grep/ast-grep",
+      "commit": "6af5cdc473fa838039a23a4b43819eaa9a610074",
+      "license": "MIT (root)",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "crates/core/src/match_tree/mod.rs",
+        "crates/cli/src/scan.rs"
+      ],
+      "disposition": "candidate",
+      "assessment": "The matcher distinguishes structural strictness and metavariables. Use read-only search before enabling rewriting."
+    },
+    {
+      "repository": "BurntSushi/ripgrep",
+      "commit": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+      "license": "MIT OR Unlicense",
+      "evidence": [
+        "README.md",
+        "COPYING",
+        "crates/core/main.rs"
+      ],
+      "disposition": "candidate",
+      "assessment": "The CLI entry separates argument handling and search. Use as an optional subprocess inside an authorized workspace worker."
+    },
+    {
+      "repository": "NationalSecurityAgency/ghidra",
+      "commit": "b2b967da6b491552087811de71071ac57004a685",
+      "license": "Apache-2.0 (root)",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "Ghidra/Features/Base/src/main/java/ghidra/app/util/headless/HeadlessAnalyzer.java"
+      ],
+      "disposition": "defer",
+      "assessment": "HeadlessAnalyzer has a batch analysis interface. Evaluate read-only reporting on owned ELF fixtures in a separate worker."
+    },
+    {
+      "repository": "radareorg/radare2",
+      "commit": "e81fd917be87110acf4ee5d8ef594a3e73a2240f",
+      "license": "Component-specific; see doc/licenses.md",
+      "evidence": [
+        "README.md",
+        "doc/licenses.md",
+        "libr/core/canal.c"
+      ],
+      "disposition": "defer",
+      "assessment": "The core exposes native analysis functions. Review each subprocess component and output schema before any opt-in authorized use."
+    },
+    {
+      "repository": "frida/frida",
+      "commit": "560bd829ce49a448924ecf31401723cf443de2d9",
+      "license": "wxWindows Library Licence text at inspected root; component review required",
+      "evidence": [
+        "README.md",
+        "COPYING",
+        "meson.build"
+      ],
+      "disposition": "defer",
+      "assessment": "The build composes separately versioned components. Dynamic process instrumentation would require a dedicated consent and isolation model; no runtime dependency."
+    },
+    {
+      "repository": "langchain-ai/langgraph",
+      "commit": "3e3dbd42c5329dd404669ccd923c005c814bee3a",
+      "license": "MIT (root)",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "libs/checkpoint/langgraph/checkpoint/base/__init__.py"
+      ],
+      "disposition": "reference",
+      "assessment": "BaseCheckpointSaver defines the storage seam for per-thread checkpoint retrieval and writes. Reuse revision and idempotency concepts with upstream sessions."
+    },
+    {
+      "repository": "promptfoo/promptfoo",
+      "commit": "c21a0665e0440a157cd690ff9601e65f27702615",
+      "license": "MIT (root)",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "src/evaluator/engine.ts"
+      ],
+      "disposition": "candidate",
+      "assessment": "The evaluator engine handles test input variations. Consider adapter-level comparison only after stable local fixtures and metrics exist."
+    },
+    {
+      "repository": "microsoft/markitdown",
+      "commit": "ed178952a6672abdfd35b5f9e76a80b6cefc086e",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "packages/markitdown/src/markitdown/_markitdown.py"
+      ],
+      "disposition": "defer",
+      "assessment": "The converter coordinates heterogeneous document adapters. Conversion belongs in an isolated ingest process with hard data limits."
     }
   ]
 }

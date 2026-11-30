@@ -6,3 +6,5 @@
 4. **Phase 3, maintenance.** Add versioned skills and reviewed harness improvements. Measure compatibility, cost, latency, and recovery before broadening capabilities.
 
 Each phase needs reproducible checks, recorded licensing and provenance for any adopted source, and review of new permissions.
+
+The first runtime slice now runs against the locked upstream release. Finish provider and sandbox tests before activating repository tools. The [handoff](HANDOFF.md) records the next acceptance gate.
