@@ -27,3 +27,7 @@ The frozen Vision install succeeded before changes (642 packages). The original 
 ## Next task
 
 Complete Phase 3's repository and context gates. Add a reviewed ignore-rule implementation that cannot loosen the sensitive-path policy and verify it on nested synthetic repositories. Measure coverage of lexical results against an optional structural index. Force compaction in a controlled pinned-provider fixture and assert that constraints and paired tool events survive restoration. Only then add a distinct write-enabled worker with operator approval and stale-content checks.
+
+## Environment audit follow-up
+
+The SheetJS endpoint and frozen upstream install now work. The selected agent-loop, DeepSeek adapter and compaction suites passed 306 tests after unsetting Node's startup proxy flag for the synthetic loopback run, as required by upstream. The complete source build passed all 10 gates and the built upstream CLI passed its keyless smoke. See the [environment report](ENVIRONMENT_REPORT.md) for reproducible commands and the proposed setup replacement. The worker now supports literal path matching and preserves the actual match on long UTF-8 lines. Repository ignore policy, deeper navigation and an end-to-end Vision threshold-triggered compaction fixture remain next.
