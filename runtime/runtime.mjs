@@ -7,6 +7,8 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
+import { identifyWorkspace, inspectWorkspace, repositoryToolName } from './workspace.mjs'
+
 const require = createRequire(import.meta.url)
 const patch = fileURLToPath(new URL('vision.patch.yml', import.meta.url))
 const official = 'https://api.deepseek.com/anthropic'
@@ -27,7 +29,7 @@ export function configuration(env = process.env) {
   const maxTaskBytes = Number(env.VISION_MAX_TASK_BYTES ?? 16_384)
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 300_000) throw new Error('Invalid VISION_TIMEOUT_MS')
   if (!Number.isSafeInteger(maxTaskBytes) || maxTaskBytes < 1 || maxTaskBytes > 65_536) throw new Error('Invalid VISION_MAX_TASK_BYTES')
-  return { endpoint: endpoint.href, loopback, model, timeoutMs, maxTaskBytes,
+  return { requestedWorkspace: env.VISION_WORKSPACE, endpoint: endpoint.href, loopback, model, timeoutMs, maxTaskBytes,
     state: resolve(env.VISION_STATE ?? join(homedir(), '.vision-harness')) }
 }
 
@@ -77,12 +79,14 @@ async function saveState(directory, state) {
 export async function start(config) {
   await mkdir(config.state, { recursive: true, mode: 0o700 })
   await privateDirectory(config.state)
+  const workspace = config.requestedWorkspace ? await identifyWorkspace(config.requestedWorkspace) : null
+  if (workspace) await inspectWorkspace(workspace, { operation: 'probe' }, { probe: true, runChild })
   const id = randomUUID()
   const directory = join(config.state, id)
   await mkdir(directory, { mode: 0o700 })
   await mkdir(join(directory, 'workspace'), { mode: 0o700 })
   await mkdir(join(directory, 'harness'), { mode: 0o700 })
-  await saveState(directory, { id, upstream: null, route: null, runs: [] })
+  await saveState(directory, { id, upstream: null, route: null, workspace, runs: [] })
   return id
 }
 
@@ -90,10 +94,10 @@ export async function history(config, id) {
   return readState(await sessionPath(config, id))
 }
 
-export async function runChild({ command, args, cwd, env, input, timeoutMs, signal }) {
+export async function runChild({ command, args, cwd, env, input, timeoutMs, signal, inherited = [], maxOutput = maximumOutput }) {
   signal?.throwIfAborted()
   return new Promise((resolveResult, reject) => {
-    const child = spawn(command, args, { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] })
+    const child = spawn(command, args, { cwd, env, stdio: ['pipe', 'pipe', 'ignore', ...inherited] })
     let failure
     let bytes = 0
     const chunks = []
@@ -109,7 +113,7 @@ export async function runChild({ command, args, cwd, env, input, timeoutMs, sign
     signal?.addEventListener('abort', abort, { once: true })
     child.stdout.on('data', chunk => {
       bytes += chunk.length
-      if (bytes > maximumOutput) terminate('Run exceeded output limit')
+      if (bytes > maxOutput) terminate('Run exceeded output limit')
       else chunks.push(chunk)
     })
     child.stdin.on('error', () => {})
@@ -141,7 +145,12 @@ function decode(stdout) {
     if (!event || typeof event !== 'object') continue
     if (event.type === 'session' && upstreamPattern.test(event.sessionId ?? '')) upstream = event.sessionId
     if (event.type === 'final' && typeof event.text === 'string') final = event
-    if (event.type === 'tool_call') events.push({ type: 'tool_call', tool: event.tool === 'vision_count_words' ? event.tool : 'unknown' })
+    if (event.type === 'tool_call') {
+      const tool = ['vision_count_words', repositoryToolName].includes(event.tool) ? event.tool : 'unknown'
+      const operation = event.input?.operation
+      events.push({ type: 'tool_call', tool,
+        ...(tool === repositoryToolName && ['list', 'map', 'search', 'symbol', 'read'].includes(operation) && { operation }) })
+    }
     if (event.type === 'tool_result') events.push({ type: 'tool_result', status: event.status === 'completed' ? 'completed' : 'error' })
     if (event.type === 'status' && event.phase === 'step_end' && event.usage && typeof event.usage === 'object') {
       const usage = Object.fromEntries(Object.entries(event.usage)
@@ -195,6 +204,7 @@ export async function submit(config, id, task, { secret, resume = false, signal 
           DSH_AGENTS_HOME: join(directory, 'harness', 'agents'),
           DEEPSEEK_BASE_URL: config.endpoint,
           DEEPSEEK_API_KEY: credential,
+          ...(state.workspace && { VISION_APPROVED_WORKSPACE: JSON.stringify(state.workspace) }),
         },
       })
       const decoded = decode(child.stdout)
