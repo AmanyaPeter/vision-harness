@@ -27,3 +27,9 @@ Keep DeepSeek Harness as the runtime foundation. Prototype Vision capabilities a
 | Cost and resources | Track tokens, tool time, concurrency, bytes, and model charges separately. Reserve budget before delegation and reconcile actual usage after completion or cancellation. |
 
 The proposed request path is client → profile → agent loop → provider or policy-gated tool → checkpoint and telemetry. Persist provenance for every replayable tool result. Keep run artifacts separate from secrets and redact durable logs before export.
+
+## Implemented runtime slice
+
+The operator CLI validates configuration and starts the pinned `dsh` headless carrier with a fixed profile patch. The native Cordis loader registers Vision's pure word-count tool. DeepSeek Harness owns provider negotiation, schema projection, tool calls, and session storage. Vision owns admission, timeout, output limits, session-to-workspace mapping, and redacted audit summaries. The workspace is a private empty directory under the Vision state root and is reused for that session. Separate processes restore the same upstream checkpoint.
+
+See the [upstream runtime decision](decisions/0001-upstream-runtime.md), [capability boundary decision](decisions/0002-capability-boundary.md), and [security architecture](SECURITY_ARCHITECTURE.md). The next [subsystem designs](SUBSYSTEMS.md) give the acceptance bar for deferred capabilities.
