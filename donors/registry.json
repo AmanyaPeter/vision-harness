@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "repositories": [
+    {
+      "repository": "openai/codex",
+      "commit": "89a5bb31f4361320383befc586c1c596893c6f7c",
+      "license": "Apache-2.0",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "codex-rs/core/src/mcp.rs"
+      ],
+      "disposition": "reference",
+      "assessment": "McpManager uses an explicit disabled state and manager ownership. Review tool approvals and lifecycle interfaces before porting any behavior."
+    },
+    {
+      "repository": "yukitakasama/better-deepseek-harness-codex",
+      "commit": "352e169e48d20ba1d5f4d755fd6fff8b7f440e73",
+      "license": "Unverified",
+      "evidence": [
+        "README.md",
+        "package.json",
+        "overrides/cordis.patch.yml"
+      ],
+      "disposition": "hold",
+      "assessment": "Cordis overlay shows platform-conditioned activation, but the manifest and reviewed tree provide no root reuse grant. Its multiple external plugins need separate provenance and permission review."
+    },
+    {
+      "repository": "UNLINEARITY/dsh-code",
+      "commit": "625a88b4e3949403ec77b3fa14f4ae13e73138ff",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "package.json",
+        "src/index.ts"
+      ],
+      "disposition": "candidate",
+      "assessment": "The terminal driver keeps a single Ink owner across session switches and delegates agent creation and resume to upstream. Useful for a later thin-client prototype."
+    },
+    {
+      "repository": "Fly2Kiana/Codex-DSH-Orchestrator",
+      "commit": "428c69f590d569b0c7cfbdb831bfa88beedc938b",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "package.json",
+        "src/index.ts"
+      ],
+      "disposition": "candidate",
+      "assessment": "The entry point wires stdio MCP, connection management, an event ledger, and a task store. Review authorization propagation, replay semantics, and restart behavior before reuse."
+    },
+    {
+      "repository": "anomalyco/opencode",
+      "commit": "e673ccdcf519ad396e622a603781fe15d5ebd224",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "packages/core/src/session/prompt.ts"
+      ],
+      "disposition": "reference",
+      "assessment": "SessionPrompt.prepare uses Effect and separates preparation from the prompt entry point. Reuse the staging idea through the native DeepSeek lifecycle rather than importing its TypeScript runtime."
+    },
+    {
+      "repository": "Aider-AI/aider",
+      "commit": "5dc9490bb35f9729ef2c95d00a19ccd30c26339c",
+      "license": "Apache-2.0",
+      "evidence": [
+        "README.md",
+        "LICENSE.txt",
+        "aider/repomap.py"
+      ],
+      "disposition": "candidate",
+      "assessment": "RepoMap exposes token budgeting and ranked repository context. Compare output size and selection quality against local file references on a fixed corpus."
+    },
+    {
+      "repository": "NousResearch/hermes-agent",
+      "commit": "0651cd79dcefefe28acf874d144755edb4bebf51",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "run_agent.py"
+      ],
+      "disposition": "reference",
+      "assessment": "The run_agent.py entry point spans many orchestration concerns. Evaluate individual skill and memory contracts before adopting any code or dependencies."
+    },
+    {
+      "repository": "oraios/serena",
+      "commit": "46f5dca7a0847be965bee988b4efa3ca14cedb3b",
+      "license": "GPL-3.0-or-later (Serena); MIT (SolidLSP)",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "src/serena/agent.py"
+      ],
+      "disposition": "reference",
+      "assessment": "The agent module exposes project and tool abstractions. Evaluate protocol integration in isolation and review component-level terms before distribution."
+    },
+    {
+      "repository": "ChristopheAI/reverseengineeranything",
+      "commit": "9f3639f29ff8a35d0b862bfe81c27668d667c14f",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "skills/rea-analysis/SKILL.md"
+      ],
+      "disposition": "hold",
+      "assessment": "The repository contains a research skill workflow. Require explicit authorization and owned fixtures before evaluating any behavior. No integration is proposed in Phase 0."
+    },
+    {
+      "repository": "block/goose",
+      "commit": "09f368c9e6f3b6c3b0d450cfd07d04907e28fd9f",
+      "license": "Apache-2.0",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "crates/goose/src/agents/extension_manager/mod.rs"
+      ],
+      "disposition": "reference",
+      "assessment": "The extension manager exports extension sets and MCP leases. The lease model is a useful comparison for scoped MCP connection ownership."
+    },
+    {
+      "repository": "letta-ai/letta",
+      "commit": "8816d3a8516893bfdc0fa14bfb1235226012e295",
+      "license": "Apache-2.0 (reviewed root)",
+      "evidence": [
+        "README.md",
+        "LICENSE"
+      ],
+      "disposition": "hold",
+      "assessment": "The reviewed HEAD tree has policy and metadata but no runtime implementation. Locate and license-review an implementation ref before evaluating memory behavior."
+    },
+    {
+      "repository": "OpenHands/software-agent-sdk",
+      "commit": "48454394015dc5599ce179831a0a3bb1bb881013",
+      "license": "MIT",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "openhands-sdk/openhands/sdk/agent/agent.py"
+      ],
+      "disposition": "candidate",
+      "assessment": "Agent source separates tool handling and message normalization from provider capabilities. Compare typed tool contracts with existing upstream contracts before adding dependencies."
+    },
+    {
+      "repository": "modelcontextprotocol/typescript-sdk",
+      "commit": "5ee54ee30ddc00a914a3d981880f87fdce0e6246",
+      "license": "Mixed (Apache-2.0, MIT, CC-BY-4.0)",
+      "evidence": [
+        "README.md",
+        "LICENSE",
+        "package.json",
+        "packages/server/src/server/mcp.ts"
+      ],
+      "disposition": "candidate",
+      "assessment": "The server source and workspace manifest provide protocol primitives and a conformance reference. Prefer the version already used by upstream and verify terms per component."
+    }
+  ]
+}
