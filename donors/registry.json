@@ -415,6 +415,18 @@
       ],
       "disposition": "defer",
       "assessment": "The converter coordinates heterogeneous document adapters. Conversion belongs in an isolated ingest process with hard data limits."
+    },
+    {
+      "repository": "containers/bubblewrap",
+      "commit": "2a76602a8c71f36c1527cf9fc3417d9149822e0c",
+      "license": "LGPL-2.1-or-later",
+      "evidence": [
+        "bubblewrap.c",
+        "README.md",
+        "COPYING"
+      ],
+      "disposition": "adopt",
+      "assessment": "Use the Debian-provided v0.12 command as a separate process. The inspected implementation supports read-only descriptor bind mounts, namespace isolation, environment clearing, and parent-death cleanup. Vision carries no copied Bubblewrap source."
     }
   ]
 }

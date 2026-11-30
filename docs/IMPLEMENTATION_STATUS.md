@@ -10,3 +10,7 @@
 | Release and testing | The npm lock installs the release with lifecycle scripts disabled. Local build checks JavaScript syntax. CI executes the keyless tests. Live inference and cross-product benchmarks remain untested. |
 
 The provider source build remains blocked by the CDN egress failure described in the [baseline report](BASELINE_REPORT.md). The locked release path is the supported milestone rather than a substituted source build.
+
+## Phase 3–5 directive milestone
+
+The opt-in [workspace worker](WORKSPACE.md) adds bounded read-only repository discovery, literal search, identifier lookup and excerpts under verified Linux isolation. Vision keeps the native DeepSeek carrier, replay and session store. The worker is implemented independently and invokes the system Bubblewrap executable. Phase 3 remains partial until repository ignore semantics, deeper navigation and threshold-triggered compaction are verified. Phase 4 project memory and Phase 5 authorized mutation and verification remain pending.

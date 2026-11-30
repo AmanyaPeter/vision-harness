@@ -11,3 +11,5 @@ Vision uses the native `deepseek-official` path from [pinned DeepSeek Harness](h
 - Vision disables bundled session-log upload and plugin inventory extensions. This reduces additional wire metadata from the profile. The selected endpoint still receives conversation data needed for inference.
 
 The deterministic tests exercise native loopback Messages SSE and multistep tool results. They do not verify network redirects, live authentication, real model reliability, context limits, or model pricing.
+
+The read-only workspace milestone added loopback tests for a 429 with a one-second Retry-After and for an incomplete tool stream. The retry sends the same message list in a single Vision run, and the incomplete stream dispatches no tool and leaves the prior session resumable. Threshold compaction, provider token limits, and live inference remain unverified.

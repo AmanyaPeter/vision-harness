@@ -8,3 +8,5 @@
 Each phase needs reproducible checks, recorded licensing and provenance for any adopted source, and review of new permissions.
 
 The first runtime slice now runs against the locked upstream release. Finish provider and sandbox tests before activating repository tools. The [handoff](HANDOFF.md) records the next acceptance gate.
+
+The first read-only worker and mock repository workflow are implemented. Verify repository ignore rules and compaction/recovery behavior before approved mutation, command execution, project memory, and MCP.

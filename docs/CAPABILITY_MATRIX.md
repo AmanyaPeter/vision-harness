@@ -24,3 +24,8 @@ Evidence paths refer to the exact revisions in the [registry](../donors/registry
 | Evaluation | Upstream snapshots | Promptfoo and SWE-agent | Retain deterministic fixtures and define comparison record | P0 | `npm test`; comparative benchmarks not run |
 | Terminal | Headless runner | dsh-code and CodeWhale | Thin CLI over native DSH | P0 | Start, submit, resume, history, tools, config, capabilities, diagnostics |
 | Harness improvement | Git and CI | Codex review and verification surfaces | Keep human-reviewed changes on branches | P0 | No self-modification capability |
+
+| Current workspace milestone | Integration decision | Verified state |
+|---|---|---|
+| Repository observation | System Bubblewrap and independent fixed worker | Read-only mount, denied network and process creation, sampled inventory, lexical symbols, literal search, bounded excerpts |
+| Repository context | Cordis tool over native DeepSeek loop | Per-result and per-run byte budgets; native session replay; provider token limits and compaction threshold still require verification |
