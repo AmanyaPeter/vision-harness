@@ -1,22 +1,36 @@
 # Project Vision
 
-Project Vision is a modular agent harness based on DeepSeek Harness. Phase 0 establishes the architecture, reviews candidate components, and measures an upstream baseline before implementation.
+Project Vision is a modular agent harness based on DeepSeek Harness. This milestone preserves the upstream provider, agent loop and session engine, and adds a restricted Cordis profile, minimal operator CLI, and deterministic runtime tests.
 
-## Start here
+## Install and verify
 
-In the prepared cloud environment, run:
+Use Linux with Node.js 24.22.3. In the prepared cloud environment, activate the toolchain with `source /workspace/vision-toolchain/activate.sh`.
 
 ```bash
-source /workspace/vision-toolchain/activate.sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+npm test
 bash scripts/smoke-test.sh
-bash scripts/bootstrap.sh /workspace/vision-research/upstream
+node runtime/cli.mjs diagnostics
 ```
 
-On another host, provide Node.js 24.22.3, pnpm 11.28.5 via Corepack, Python 3.10 or newer, Git, and a C compiler. Bootstrap creates or validates a separate detached upstream checkout. See the baseline report for dependency installation, build, and test commands.
+Ordinary tests run against an in-process mock of the DeepSeek Messages API. No paid credentials are used.
 
-- [Architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md)
-- [Environment report](docs/ENVIRONMENT_REPORT.md) and [upstream baseline](docs/BASELINE_REPORT.md)
-- [Donor audit](docs/DONOR_AUDIT.md) and [machine-readable registry](donors/registry.json)
-- [Security](SECURITY.md) and [third-party notices](THIRD_PARTY_NOTICES.md)
+## Use the CLI
 
-Phase 0 requires no model API credentials. The [project license](LICENSE) applies to Project Vision.
+```bash
+node runtime/cli.mjs config
+node runtime/cli.mjs tools
+node runtime/cli.mjs capabilities
+id=$(node runtime/cli.mjs start)
+printf '%s\n' 'Count the words in: one two three' | node runtime/cli.mjs submit "$id"
+node runtime/cli.mjs history "$id"
+printf '%s\n' 'Count what I just gave you again' | node runtime/cli.mjs resume "$id"
+```
+
+Live submission requires an existing `DEEPSEEK_API_KEY` in the operator's environment and sends the task to DeepSeek. Live inference is untested here. Set `VISION_MODEL` to an ID supported by the pinned provider. Leave it unset to use the upstream selection. The only enabled model tool counts words. The CLI does not expose repository file access or arbitrary commands.
+
+- [Architecture](docs/ARCHITECTURE.md) · [Capability matrix](docs/CAPABILITY_MATRIX.md) · [Security](SECURITY.md)
+- [Donor audit](docs/DONOR_AUDIT.md) · [DeepSeek adaptation](docs/DEEPSEEK_ADAPTATION.md) · [Benchmark design](docs/BENCHMARK_DESIGN.md)
+- [Implementation status](docs/IMPLEMENTATION_STATUS.md) · [Handoff](docs/HANDOFF.md) · [Upstream baseline](docs/BASELINE_REPORT.md)
+- [Project license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
