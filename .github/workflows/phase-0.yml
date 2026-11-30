@@ -17,6 +17,8 @@ jobs:
         with:
           node-version: '24.22.3'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run build
-      - run: npm test
+      - name: Build the Linux workspace worker and check JavaScript
+        run: npm run build
+      - name: Run keyless runtime and supported workspace tests
+        run: npm test
       - run: bash scripts/smoke-test.sh
