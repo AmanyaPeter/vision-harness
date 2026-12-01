@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import test from 'node:test'
-import { configuration, history, redact, runChild, start, submit, terminalText } from '../runtime/runtime.mjs'
+import { cognition, configuration, history, redact, runChild, start, submit, terminalText } from '../runtime/runtime.mjs'
 
 async function temporary(t) {
   const path = await mkdtemp(join(tmpdir(), 'vision-test-'))
@@ -290,4 +290,150 @@ test('native overflow recovery compacts prior context and restores the compacted
   assert.match(restored, /Composed checkpoint/)
   const runs = (await history(config, id)).runs
   assert.equal(runs.flatMap(run => run.events).filter(event => event.type === 'tool_call').length, 1)
+})
+
+test('Bokero persists opt-in evidence and keeps the native permission boundary', async t => {
+  const endpoint = await mock(t, [
+    message({ type: 'tool_use', id: 'denied', name: 'bash', input: { command: 'true' } }, 'tool_use', 1),
+    message({ type: 'text', text: 'fixture completed' }, 'end_turn', 2),
+    message({ type: 'text', text: 'fixture resumed' }, 'end_turn', 3),
+    message({ type: 'text', text: 'ordinary Vision' }, 'end_turn', 4),
+  ])
+  const stateDirectory = await temporary(t)
+  const config = configuration({ VISION_STATE: stateDirectory, VISION_ENDPOINT: endpoint.endpoint })
+  const id = await start(config)
+  assert.equal((await cognition(config, id, 'status')).enabled, false)
+  const busy = join(stateDirectory, id, '.running')
+  await mkdir(busy)
+  await assert.rejects(cognition(config, id, 'enable'), /active or interrupted run/)
+  await rm(busy, { recursive: true })
+  await cognition(config, id, 'enable')
+  await cognition(config, id, 'mode', ['analytical'])
+  await cognition(config, id, 'goal', ['Verify the lighthouse diagram'])
+  await cognition(config, id, 'remember', ['compass', 'observation', 'compass allegedly points south'])
+  await cognition(config, id, 'remember', ['compass', 'observation', 'compass fixture points north'])
+  await cognition(config, id, 'remember', ['origin', 'fiction', 'compass kept me continuously awake while offline'])
+  await cognition(config, id, 'remember', ['fruit', 'lesson', 'oranges store well'])
+  await cognition(config, id, 'remember', ['credential', 'hypothesis', 'kept private: synthetic-test-secret'], 'synthetic-test-secret')
+  await assert.rejects(cognition(config, id, 'remember',
+    ['synthetic-test-secret', 'hypothesis', 'invalid key'], 'synthetic-test-secret'), /Invalid Bokero note/)
+  await cognition(config, id, 'pause')
+  await assert.rejects(submit(config, id, 'Use compass evidence'), /paused/)
+  assert.equal(endpoint.requests.length, 0)
+  await cognition(config, id, 'unpause')
+  assert.equal(await submit(config, id, 'Use compass evidence'), 'fixture completed')
+
+  const request = endpoint.requests[0]
+  const system = JSON.stringify(request.system)
+  const messages = JSON.stringify(request.messages)
+  assert.match(messages, /Bokero, a fictional experimental persona/)
+  assert.match(messages, /Separate evidence, inference and uncertainty/)
+  assert.doesNotMatch(system, /continuously awake|compass fixture/)
+  assert.match(messages, /compass fixture points north/)
+  assert.match(messages, /Verify the lighthouse diagram/)
+  assert.match(messages, /fiction.*continuously awake/)
+  assert.doesNotMatch(messages, /points south|oranges store well/)
+  assert.deepEqual(request.tools.map(tool => tool.name), ['vision_count_words'])
+
+  const cli = fileURLToPath(new URL('../runtime/cli.mjs', import.meta.url))
+  const probe = await runChild({ command: process.execPath, args: [cli, 'cognition', id, 'export'],
+    cwd: tmpdir(), env: { ...carrierEnvironment(), VISION_STATE: stateDirectory }, timeoutMs: 30_000 })
+  assert.equal(probe.code, 0)
+  const exported = JSON.parse(probe.stdout)
+  assert.equal(exported.mode, 'analytical')
+  assert.equal(exported.latest.status, 'completed')
+  assert.equal(exported.latest.toolFailures, 1)
+  assert.ok(exported.journal.some(event => event.kind === 'contradiction'))
+  const contradictions = await cognition(config, id, 'events', ['contradiction'])
+  assert.equal(contradictions.length, 1)
+  assert.ok(contradictions[0].appraisal.after > contradictions[0].appraisal.before)
+  assert.doesNotMatch(probe.stdout, /synthetic-test-secret/)
+  await cognition(config, id, 'forget', ['compass'])
+  const afterDelete = await cognition(config, id, 'export')
+  assert.equal(afterDelete.memory.some(note => note.key === 'compass'), false)
+  await cognition(config, id, 'disable')
+  assert.equal(await submit(config, id, 'Resume with the base persona', { resume: true }), 'fixture resumed')
+  assert.doesNotMatch(JSON.stringify(endpoint.requests[2].system), /Bokero, a fictional experimental persona/)
+  assert.match(JSON.stringify(endpoint.requests[2].messages.at(-1)), /ordinary Vision/)
+  const control = await start(config)
+  assert.equal(await submit(config, control, 'Use compass evidence'), 'ordinary Vision')
+  assert.doesNotMatch(JSON.stringify(endpoint.requests.at(-1).system), /Bokero/)
+  await cognition(config, id, 'clear')
+  assert.equal((await cognition(config, id, 'export')).memoryCount, 0)
+})
+
+test('Bokero records an interrupted authorized turn without an outbound request', async t => {
+  const endpoint = await mock(t, [])
+  const config = configuration({ VISION_STATE: await temporary(t), VISION_ENDPOINT: endpoint.endpoint })
+  const session = await start(config)
+  await cognition(config, session, 'enable')
+  await assert.rejects(submit(config, session, 'Interrupted fixture', { signal: AbortSignal.abort() }))
+  assert.equal(endpoint.requests.length, 0)
+  const state = await cognition(config, session, 'status')
+  assert.equal(state.latest.status, 'interrupted')
+  assert.equal((await cognition(config, session, 'events', ['interrupted'])).length, 1)
+})
+
+test('Bokero and a base Vision control use one model request each for the same fixture', async t => {
+  const endpoint = await mock(t, [1, 2].map(n => message({ type: 'text', text: 'same fixture answer' }, 'end_turn', n)))
+  const config = configuration({ VISION_STATE: await temporary(t), VISION_ENDPOINT: endpoint.endpoint })
+  const base = await start(config)
+  const experimental = await start(config)
+  await cognition(config, experimental, 'enable')
+  const task = 'Explain the synthetic compass'
+  assert.equal(await submit(config, base, task), 'same fixture answer')
+  assert.equal(await submit(config, experimental, task), 'same fixture answer')
+  assert.equal(endpoint.requests.length, 2)
+  assert.equal(endpoint.requests[0].system, endpoint.requests[1].system)
+  assert.deepEqual(endpoint.requests[0].tools, endpoint.requests[1].tools)
+  assert.doesNotMatch(JSON.stringify(endpoint.requests[0].messages), /Bokero/)
+  assert.match(JSON.stringify(endpoint.requests[1].messages), /Operator-selected profile for this turn/)
+  assert.ok((await cognition(config, experimental, 'status')).latest.contextBytes > 0)
+})
+
+test('OpenRouter configuration requires an explicit model and keeps credentials host-scoped', () => {
+  assert.throws(() => configuration({ VISION_PROVIDER: 'invalid' }), /VISION_PROVIDER/)
+  assert.throws(() => configuration({ VISION_PROVIDER: 'openrouter' }), /VISION_MODEL/)
+  assert.throws(() => configuration({ VISION_PROVIDER: 'openrouter', VISION_MODEL: 'openai/gpt-4o',
+    VISION_ENDPOINT: 'https://api.deepseek.com/anthropic' }), /VISION_ENDPOINT/)
+  const config = configuration({ VISION_PROVIDER: 'openrouter', VISION_MODEL: 'openai/gpt-4o', OPENROUTER_API_KEY: 'never serialized' })
+  assert.equal(config.endpoint, 'https://openrouter.ai/api/v1')
+  assert.equal(config.credentialVariable, 'OPENROUTER_API_KEY')
+  assert.doesNotMatch(JSON.stringify(config), /never serialized/)
+})
+
+test('OpenRouter uses the native Chat Completions adapter and binds saved sessions to its route', async t => {
+  const requests = []
+  const server = createServer(async (request, response) => {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    requests.push({ path: request.url, authorization: request.headers.authorization, body: JSON.parse(Buffer.concat(chunks)) })
+    const chunk = (delta, finish_reason = null) => ({
+      id: 'fixture-completion', object: 'chat.completion.chunk', created: 1, model: 'openai/gpt-4o',
+      choices: [{ index: 0, delta, finish_reason }],
+    })
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    response.end([chunk({ role: 'assistant', content: 'OpenRouter fixture' }), chunk({}, 'stop')]
+      .map(item => `data: ${JSON.stringify(item)}\n\n`).join('') + 'data: [DONE]\n\n')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  const config = configuration({ VISION_PROVIDER: 'openrouter', VISION_MODEL: 'openai/gpt-4o',
+    VISION_STATE: await temporary(t), VISION_ENDPOINT: `http://127.0.0.1:${server.address().port}` })
+  const id = await start(config)
+  const paidRoute = configuration({ VISION_PROVIDER: 'openrouter', VISION_MODEL: 'openai/gpt-4o', VISION_STATE: config.state })
+  await assert.rejects(submit(paidRoute, id, 'Missing key'), /OPENROUTER_API_KEY/)
+  assert.equal(await submit(config, id, 'Fixture request', { secret: 'never sent to loopback' }), 'OpenRouter fixture')
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].path, '/chat/completions')
+  assert.equal(requests[0].authorization, 'Bearer vision-loopback-fixture')
+  assert.equal(requests[0].body.model, 'openai/gpt-4o')
+  assert.match(JSON.stringify(requests[0].body.messages), /Fixture request/)
+  const deepseek = configuration({ VISION_STATE: config.state, VISION_ENDPOINT: config.endpoint, VISION_MODEL: config.model })
+  await assert.rejects(submit(deepseek, id, 'Cross-provider resume', { resume: true }), /changing the model route/)
+  assert.equal(requests.length, 1)
+  assert.equal(await submit(config, id, 'Follow-up fixture', { resume: true }), 'OpenRouter fixture')
+  assert.equal(requests.length, 2)
+  assert.match(JSON.stringify(requests[1].body.messages), /Fixture request/)
 })

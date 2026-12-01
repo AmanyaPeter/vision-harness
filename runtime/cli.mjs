@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { configuration, history, runChild, runtimeExecutable, start, submit } from './runtime.mjs'
+import { cognition, configuration, history, runChild, runtimeExecutable, start, submit } from './runtime.mjs'
 import { tmpdir } from 'node:os'
 import { carrierEnvironment, platformCapabilities } from './platform.mjs'
 import { toolName } from './plugin.mjs'
@@ -19,10 +19,25 @@ async function readTask(limit) {
 async function run() {
   const [command = 'help', id, ...rest] = process.argv.slice(2)
   if (command === 'help' || command === '--help') {
-    console.log('vision start | submit ID < task | resume ID < task | history ID | config | tools | capabilities | diagnostics')
+    console.log('vision start | submit ID < task | resume ID < task | history ID | config | tools | capabilities | diagnostics | cognition ID ACTION')
     return
   }
   const config = configuration()
+  const secret = process.env[config.credentialVariable]?.trim()
+  if (command === 'cognition') {
+    const [action = 'status', ...args] = rest
+    if (!id) throw new Error('Usage: vision cognition ID ACTION')
+    if (action === 'remember') {
+      if (args.length !== 2) throw new Error('Usage: vision cognition ID remember KEY KIND < note')
+      args.push(await readTask(512))
+    } else if (action === 'goal') {
+      if (args.length) throw new Error('Usage: vision cognition ID goal < text')
+      args.push(await readTask(512))
+    }
+    const data = await cognition(config, id, action, args, secret)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
   const needsId = ['submit', 'resume', 'history'].includes(command)
   if (rest.length || (needsId ? !id : id !== undefined)) throw new Error('Invalid arguments. See vision help.')
   const json = value => console.log(JSON.stringify(value, null, 2))
@@ -30,7 +45,7 @@ async function run() {
   const workspaceInstalled = workspaceInstallation()
   switch (command) {
     case 'config': return json(config)
-    case 'capabilities': return json({ provider: 'DeepSeek Messages', mode: 'read-only',
+    case 'capabilities': return json({ provider: config.providerName, mode: 'read-only',
       ...platform, tool: toolName, workspaceInstalled, workspaceTool: workspaceInstalled ? repositoryToolName : null,
       sessions: true, arbitraryCommands: false, mcp: false })
     case 'tools': return json([{ name: toolName, input: { text: 'string' }, sideEffects: false },
@@ -53,7 +68,7 @@ async function run() {
       process.once('SIGINT', cancel)
       try {
         const task = await readTask(config.maxTaskBytes)
-        console.log(await submit(config, id, task, { secret: process.env.DEEPSEEK_API_KEY,
+        console.log(await submit(config, id, task, { secret,
           resume: command === 'resume', signal: signal.signal }))
       } finally {
         process.removeListener('SIGTERM', cancel)

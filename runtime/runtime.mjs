@@ -6,29 +6,39 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
 import { carrierEnvironment, defaultState, openPrivateMetadata, privateDirectory } from './platform.mjs'
-import { assertWorkspaceBackend, identifyWorkspace, inspectWorkspace, repositoryToolName } from './workspace.mjs'
+import { checkedCognition, controlCognition, finishCognition, inspectCognition, ordinaryTurn, prepareCognition } from './bokero.mjs'
+import { assertWorkspaceBackend, identifyWorkspace, inspectWorkspace, repositoryToolName, workspaceInstallation } from './workspace.mjs'
 
 const require = createRequire(import.meta.url)
 const patch = fileURLToPath(new URL('vision.patch.yml', import.meta.url))
-const official = 'https://api.deepseek.com/anthropic'
+const providers = {
+  deepseek: { endpoint: 'https://api.deepseek.com/anthropic', credential: 'DEEPSEEK_API_KEY', name: 'DeepSeek Messages' },
+  openrouter: { endpoint: 'https://openrouter.ai/api/v1', credential: 'OPENROUTER_API_KEY', name: 'OpenRouter Chat Completions' },
+}
 const sessionPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
 const upstreamPattern = /^[a-zA-Z0-9_-]{1,128}$/u
 const maximumOutput = 2 * 1024 * 1024
 
 export function configuration(env = process.env) {
-  const endpoint = new URL(env.VISION_ENDPOINT ?? official)
+  const provider = env.VISION_PROVIDER ?? 'deepseek'
+  if (!Object.hasOwn(providers, provider)) throw new Error('VISION_PROVIDER must be deepseek or openrouter')
+  const route = providers[provider]
+  const endpoint = new URL(env.VISION_ENDPOINT ?? route.endpoint)
   const loopback = endpoint.protocol === 'http:' && endpoint.hostname === '127.0.0.1' && endpoint.port !== ''
     && endpoint.pathname === '/'
-  if ((!loopback && endpoint.href !== official) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
-    throw new Error('VISION_ENDPOINT must use the official Messages URL or an explicit IPv4 loopback HTTP port')
+  if ((!loopback && endpoint.href !== route.endpoint) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error('VISION_ENDPOINT must use the selected provider URL or an explicit IPv4 loopback HTTP port')
   }
   const model = env.VISION_MODEL
   if (model !== undefined && !/^[a-zA-Z0-9_./:-]{1,128}$/u.test(model)) throw new Error('Invalid VISION_MODEL')
+  if (provider === 'openrouter' && !/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.:-]+$/u.test(model ?? '')) {
+    throw new Error('Set VISION_MODEL to an explicit OpenRouter model ID')
+  }
   const timeoutMs = Number(env.VISION_TIMEOUT_MS ?? 60_000)
   const maxTaskBytes = Number(env.VISION_MAX_TASK_BYTES ?? 16_384)
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 300_000) throw new Error('Invalid VISION_TIMEOUT_MS')
   if (!Number.isSafeInteger(maxTaskBytes) || maxTaskBytes < 1 || maxTaskBytes > 65_536) throw new Error('Invalid VISION_MAX_TASK_BYTES')
-  return { requestedWorkspace: env.VISION_WORKSPACE, endpoint: endpoint.href, loopback, model, timeoutMs, maxTaskBytes,
+  return { requestedWorkspace: env.VISION_WORKSPACE, provider, providerName: route.name, credentialVariable: route.credential, endpoint: endpoint.href, loopback, model, timeoutMs, maxTaskBytes,
     state: resolve(env.VISION_STATE ?? defaultState(env)) }
 }
 
@@ -82,6 +92,47 @@ export async function start(config) {
 
 export async function history(config, id) {
   return readState(await sessionPath(config, id))
+}
+
+async function withSessionLock(directory, operation) {
+  const lock = join(directory, '.running')
+  await mkdir(lock).catch(error => {
+    if (error.code === 'EEXIST') throw new Error('Session already has an active or interrupted run')
+    throw error
+  })
+  try {
+    return await operation(lock)
+  } finally {
+    await rm(lock, { recursive: true, force: true })
+  }
+}
+
+export async function cognition(config, id, action, args = [], secret) {
+  const directory = await sessionPath(config, id)
+  const inspect = state => inspectCognition(state, {
+    visionVersion: require('../package.json').version,
+    provider: providers[state.route ? state.route.provider ?? 'deepseek' : config.provider].name,
+    model: state.route ? state.route.model : config.model ?? null,
+    platform: process.platform,
+    tools: ['vision_count_words', ...(state.workspace && workspaceInstallation() ? [repositoryToolName] : [])],
+    permissions: 'read-only',
+    taskBytes: config.maxTaskBytes,
+    timeoutMs: config.timeoutMs,
+  }, action === 'export')
+  if (action === 'events' && args.length <= 1) {
+    const profile = checkedCognition(await readState(directory))
+    return (profile?.journal ?? []).filter(event => args.length === 0 || event.kind === args[0])
+  }
+  if (['status', 'diagnostics', 'export'].includes(action) && args.length === 0) return inspect(await readState(directory))
+  return withSessionLock(directory, async () => {
+    const state = await readState(directory)
+    const sanitize = value => terminalText(redact(value, secret))
+    const sanitized = action === 'remember' && args.length === 3 ?
+      [sanitize(args[0]), args[1], sanitize(args[2])] : action === 'goal' ? args.map(sanitize) : args
+    controlCognition(state, action, sanitized)
+    await saveState(directory, state)
+    return inspect(state)
+  })
 }
 
 export async function runChild({ command, args, cwd, env, input, timeoutMs, signal, inherited = [], maxOutput = maximumOutput }) {
@@ -153,19 +204,17 @@ function decode(stdout) {
 
 export async function submit(config, id, task, { secret, resume = false, signal } = {}) {
   if (!task.trim() || Buffer.byteLength(task) > config.maxTaskBytes) throw new Error('Task is empty or exceeds the configured byte limit')
-  if (!config.loopback && !secret) throw new Error('Set DEEPSEEK_API_KEY for the official endpoint')
-  const credential = config.loopback ? 'vision-loopback-fixture' : secret
+  if (!config.loopback && !secret?.trim()) throw new Error('Set ' + config.credentialVariable + ' for the official endpoint')
+  const credential = config.loopback ? 'vision-loopback-fixture' : secret.trim()
   const directory = await sessionPath(config, id)
-  const lock = join(directory, '.running')
-  await mkdir(lock).catch(error => {
-    if (error.code === 'EEXIST') throw new Error('Session already has an active or interrupted run')
-    throw error
-  })
-  try {
+  return withSessionLock(directory, async lock => {
     const state = await readState(directory)
+    const profile = checkedCognition(state)
+    if (profile?.enabled && profile.paused) throw new Error('Bokero session is paused')
     if (state.workspace) assertWorkspaceBackend()
-    const route = { endpoint: config.endpoint, model: config.model ?? null }
-    if (state.route && (state.route.endpoint !== route.endpoint || state.route.model !== route.model)) {
+    const route = { provider: config.provider, endpoint: config.endpoint, model: config.model ?? null }
+    if (state.route && ((state.route.provider ?? 'deepseek') !== route.provider ||
+        state.route.endpoint !== route.endpoint || state.route.model !== route.model)) {
       throw new Error('Start a new session before changing the model route')
     }
     if (resume && !state.upstream) throw new Error('Session has no upstream checkpoint')
@@ -173,11 +222,34 @@ export async function submit(config, id, task, { secret, resume = false, signal 
     for (const name of ['workspace', 'harness']) await privateDirectory(join(directory, name))
     const started = Date.now()
     const args = [runtimeExecutable(), '--profile', 'headless', '--patch', patch]
-    if (config.model) {
+    const patchRows = []
+    if (config.provider === 'openrouter') {
+      patchRows.push(
+        { id: 'llm-deepseek', disabled: true },
+        { id: 'llm-pi-ai', disabled: false, config: { providers: { openrouter: {
+          api: 'openai-completions',
+          baseURL: config.endpoint.replace(/\/$/u, ''),
+          apiKeyEnv: config.credentialVariable,
+          headers: { 'X-Title': 'Vision' },
+          models: [{ id: config.model }],
+        } } } },
+      )
+    }
+    if (config.model) patchRows.push({ id: 'agent-default-model', config: {
+      provider: config.provider === 'openrouter' ? 'openrouter' : 'deepseek-official', model: config.model,
+    } })
+    if (patchRows.length) {
       const modelPatch = join(lock, 'model.json')
-      await writeFile(modelPatch, JSON.stringify([{ id: 'agent-default-model', config: { provider: 'deepseek-official', model: config.model } }]), { mode: 0o600 })
+      await writeFile(modelPatch, JSON.stringify(patchRows), { mode: 0o600 })
       args.push('--patch', modelPatch)
     }
+    const safeTask = redact(task, credential)
+    const turn = prepareCognition(state, safeTask, config.maxTaskBytes)
+    const providerInput = redact(turn?.input ?? ordinaryTurn(state, safeTask, config.maxTaskBytes), credential)
+    if (Buffer.byteLength(providerInput) > config.maxTaskBytes) {
+      throw new Error('The redacted task exceeds the configured byte limit')
+    }
+    if (turn) await saveState(directory, state)
     args.push('--json', '--permission-mode', 'read-only', '--approval-policy', 'never')
     if (state.upstream) args.push('--session-id', state.upstream)
     args.push('-')
@@ -186,14 +258,14 @@ export async function submit(config, id, task, { secret, resume = false, signal 
     let status = 'failed'
     try {
       const child = await runChild({
-        command: process.execPath, args, input: redact(task, credential), timeoutMs: config.timeoutMs, signal,
+        command: process.execPath, args, input: providerInput, timeoutMs: config.timeoutMs, signal,
         cwd: join(directory, 'workspace'),
         env: {
           ...carrierEnvironment(join(directory, 'harness')),
           DSH_HOME: join(directory, 'harness'),
           DSH_AGENTS_HOME: join(directory, 'harness', 'agents'),
-          DEEPSEEK_BASE_URL: config.endpoint,
-          DEEPSEEK_API_KEY: credential,
+          ...(config.provider === 'deepseek' && { DEEPSEEK_BASE_URL: config.endpoint }),
+          [config.credentialVariable]: credential,
           ...(state.workspace && { VISION_APPROVED_WORKSPACE: JSON.stringify(state.workspace) }),
         },
       })
@@ -208,11 +280,10 @@ export async function submit(config, id, task, { secret, resume = false, signal 
       status = 'completed'
       result = terminalText(redact(decoded.final.text, credential))
     } finally {
+      if (turn) finishCognition(state, turn, status === 'failed' && signal?.aborted ? 'interrupted' : status, events)
       state.runs = [...state.runs.slice(-39), { started, durationMs: Date.now() - started, status, events }]
       await saveState(directory, state)
     }
     return result
-  } finally {
-    await rm(lock, { recursive: true, force: true })
-  }
+  })
 }
