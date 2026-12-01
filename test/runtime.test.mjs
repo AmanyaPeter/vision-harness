@@ -390,3 +390,50 @@ test('Bokero and a base Vision control use one model request each for the same f
   assert.match(JSON.stringify(endpoint.requests[1].messages), /Operator-selected profile for this turn/)
   assert.ok((await cognition(config, experimental, 'status')).latest.contextBytes > 0)
 })
+
+test('OpenRouter configuration requires an explicit model and keeps credentials host-scoped', () => {
+  assert.throws(() => configuration({ VISION_PROVIDER: 'invalid' }), /VISION_PROVIDER/)
+  assert.throws(() => configuration({ VISION_PROVIDER: 'openrouter' }), /VISION_MODEL/)
+  assert.throws(() => configuration({ VISION_PROVIDER: 'openrouter', VISION_MODEL: 'openai/gpt-4o',
+    VISION_ENDPOINT: 'https://api.deepseek.com/anthropic' }), /VISION_ENDPOINT/)
+  const config = configuration({ VISION_PROVIDER: 'openrouter', VISION_MODEL: 'openai/gpt-4o', OPENROUTER_API_KEY: 'never serialized' })
+  assert.equal(config.endpoint, 'https://openrouter.ai/api/v1')
+  assert.equal(config.credentialVariable, 'OPENROUTER_API_KEY')
+  assert.doesNotMatch(JSON.stringify(config), /never serialized/)
+})
+
+test('OpenRouter uses the native Chat Completions adapter and binds saved sessions to its route', async t => {
+  const requests = []
+  const server = createServer(async (request, response) => {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    requests.push({ path: request.url, authorization: request.headers.authorization, body: JSON.parse(Buffer.concat(chunks)) })
+    const chunk = (delta, finish_reason = null) => ({
+      id: 'fixture-completion', object: 'chat.completion.chunk', created: 1, model: 'openai/gpt-4o',
+      choices: [{ index: 0, delta, finish_reason }],
+    })
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    response.end([chunk({ role: 'assistant', content: 'OpenRouter fixture' }), chunk({}, 'stop')]
+      .map(item => `data: ${JSON.stringify(item)}\n\n`).join('') + 'data: [DONE]\n\n')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  const config = configuration({ VISION_PROVIDER: 'openrouter', VISION_MODEL: 'openai/gpt-4o',
+    VISION_STATE: await temporary(t), VISION_ENDPOINT: `http://127.0.0.1:${server.address().port}` })
+  const id = await start(config)
+  const paidRoute = configuration({ VISION_PROVIDER: 'openrouter', VISION_MODEL: 'openai/gpt-4o', VISION_STATE: config.state })
+  await assert.rejects(submit(paidRoute, id, 'Missing key'), /OPENROUTER_API_KEY/)
+  assert.equal(await submit(config, id, 'Fixture request', { secret: 'never sent to loopback' }), 'OpenRouter fixture')
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].path, '/chat/completions')
+  assert.equal(requests[0].authorization, 'Bearer vision-loopback-fixture')
+  assert.equal(requests[0].body.model, 'openai/gpt-4o')
+  assert.match(JSON.stringify(requests[0].body.messages), /Fixture request/)
+  const deepseek = configuration({ VISION_STATE: config.state, VISION_ENDPOINT: config.endpoint, VISION_MODEL: config.model })
+  await assert.rejects(submit(deepseek, id, 'Cross-provider resume', { resume: true }), /changing the model route/)
+  assert.equal(requests.length, 1)
+  assert.equal(await submit(config, id, 'Follow-up fixture', { resume: true }), 'OpenRouter fixture')
+  assert.equal(requests.length, 2)
+  assert.match(JSON.stringify(requests[1].body.messages), /Fixture request/)
+})

@@ -23,6 +23,7 @@ async function run() {
     return
   }
   const config = configuration()
+  const secret = process.env[config.credentialVariable]?.trim()
   if (command === 'cognition') {
     const [action = 'status', ...args] = rest
     if (!id) throw new Error('Usage: vision cognition ID ACTION')
@@ -33,7 +34,7 @@ async function run() {
       if (args.length) throw new Error('Usage: vision cognition ID goal < text')
       args.push(await readTask(512))
     }
-    const data = await cognition(config, id, action, args, process.env.DEEPSEEK_API_KEY)
+    const data = await cognition(config, id, action, args, secret)
     console.log(JSON.stringify(data, null, 2))
     return
   }
@@ -44,7 +45,7 @@ async function run() {
   const workspaceInstalled = workspaceInstallation()
   switch (command) {
     case 'config': return json(config)
-    case 'capabilities': return json({ provider: 'DeepSeek Messages', mode: 'read-only',
+    case 'capabilities': return json({ provider: config.providerName, mode: 'read-only',
       ...platform, tool: toolName, workspaceInstalled, workspaceTool: workspaceInstalled ? repositoryToolName : null,
       sessions: true, arbitraryCommands: false, mcp: false })
     case 'tools': return json([{ name: toolName, input: { text: 'string' }, sideEffects: false },
@@ -67,7 +68,7 @@ async function run() {
       process.once('SIGINT', cancel)
       try {
         const task = await readTask(config.maxTaskBytes)
-        console.log(await submit(config, id, task, { secret: process.env.DEEPSEEK_API_KEY,
+        console.log(await submit(config, id, task, { secret,
           resume: command === 'resume', signal: signal.signal }))
       } finally {
         process.removeListener('SIGTERM', cancel)

@@ -42,3 +42,19 @@ The optional read-only worker needs Linux Bubblewrap with read-only descriptor b
 For a standalone installation, see [platform setup](docs/PLATFORMS.md). The macOS core passed hosted CI. Native Windows remains experimental pending its private-state checks.
 
 For the optional fictional cognitive profile, see [Bokero's operator guide](docs/BOKERO.md). Bokero runs on Vision's existing session and permission boundaries.
+
+## Use OpenRouter
+
+Set an explicit model ID and provide the key through your shell.
+
+```bash
+export VISION_PROVIDER=openrouter
+export VISION_MODEL=openai/gpt-4o
+read -rsp 'OpenRouter key: ' OPENROUTER_API_KEY
+printf '\n'
+export OPENROUTER_API_KEY
+id=$(node runtime/cli.mjs start)
+printf '%s\n' 'What is the meaning of life?' | node runtime/cli.mjs submit "$id"
+```
+
+Use `openrouter/free` instead of `openai/gpt-4o` if you want the free router. Availability and tool support vary by model. GPT-4o is a proprietary model and can incur charges. Start a new Vision session whenever you change the provider or model. The default remains DeepSeek.
