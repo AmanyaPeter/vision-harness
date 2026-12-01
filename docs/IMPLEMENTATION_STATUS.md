@@ -18,3 +18,7 @@ The opt-in [workspace worker](WORKSPACE.md) adds bounded read-only repository di
 ## Genesis to Independence milestone
 
 Core state checks and repository isolation are separated. The source installer stages an independent copy of the lockfile and runtime. The Linux engineering profile verifies the existing sandbox. Native Windows and macOS CI is defined. Both targets keep repository tools disabled. Bounded root and nested ignore rules use pinned node-ignore.
+
+## Bokero experiment
+
+The opt-in Bokero layer now provides per-session operator goals, typed notes, bounded attention, functional verification pressure, and event metadata. It reuses Vision storage and execution. See [Bokero](BOKERO.md) for the commands, fixture scope and research limitations.

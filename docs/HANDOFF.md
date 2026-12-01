@@ -41,3 +41,7 @@ The staged installers use the locked DeepSeek release without Codex Cloud. Linux
 3. Add a write-enabled backend only after stale-content checks, structured approvals, and rollback tests pass. Then continue controlled execution, memory, MCP, and the later release gates.
 
 Signed artifacts, platform parity, live model verification, and the v1 release gates remain open.
+
+## Bokero foundation
+
+The Bokero feature branch starts from the merged Vision base at e174153. It adds an opt-in, bounded cognitive workspace, operator notes and goals, and deterministic appraisal within Vision's existing session checkpoint. The native agent loop and tool authority remain unchanged. Start with [Bokero’s operator guide](BOKERO.md), then run the strict Linux suite. For the next experiment, add an explicit evidence-verification outcome and compare memory selection against an ordinary Vision control using the same mock responses and task budgets. Preserve the separation between operator reports, fiction, and verified evidence.

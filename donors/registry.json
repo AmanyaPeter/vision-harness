@@ -438,6 +438,28 @@
       ],
       "disposition": "adopt",
       "assessment": "Pinned pure gitignore pattern matcher 7.0.5. Vision layers directory rules and runs the matcher in a credential-free, time-bounded child. No source copied."
+    },
+    {
+      "repository": "CognitiveComputingResearchGroup/lida-framework",
+      "commit": "26bc3b2b34bf7ccfe2c62e1f12314db27d9719ec",
+      "license": "Non-commercial framework license listed in repository",
+      "disposition": "reference",
+      "evidence": [
+        "src/edu/memphis/ccrg/lida/globalworkspace/GlobalWorkspaceImpl.java",
+        "license/LIDA-framework-non-commercial-v1.0.pdf"
+      ],
+      "assessment": "Reviewed coalition and broadcast mechanics in the Java implementation. No source copied or dependency imported."
+    },
+    {
+      "repository": "SoarGroup/Soar",
+      "commit": "94a15d6d5bb58750118429fabc27ca386bed0279",
+      "license": "BSD",
+      "disposition": "reference",
+      "evidence": [
+        "Core/SoarKernel/src/decision_process/decide.cpp",
+        "LICENSE.md"
+      ],
+      "assessment": "Examined context and non-context slot selection. Bokero keeps the native Vision execution loop and does not import Soar."
     }
   ]
 }
