@@ -98,6 +98,7 @@ export async function inspectWorkspace(workspace, input, { runChild, signal, pro
     if (probe) return JSON.parse(result.stdout)
     const rows = result.stdout.trim().split('\n').map(line => JSON.parse(line))
     const footer = rows.pop()
+    if (rows.some(row => row.path.includes('\uFFFD'))) throw new Error('Repository path could not be decoded safely')
     const paths = input.operation === 'read' ? null : await allowedPaths(launch, runChild, cancellation, rows.map(row => row.path))
     const visible = paths ? rows.filter(row => paths.has(row.path)) : rows
     let size = 0

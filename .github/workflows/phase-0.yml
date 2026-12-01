@@ -24,7 +24,14 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: node runtime/cli.mjs diagnostics
-      - name: Verify installation into a separate directory
+      - name: Verify native Windows installation
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $prefix = Join-Path ([IO.Path]::GetTempPath()) ("Vision install " + $env:GITHUB_RUN_ID)
+          & ./scripts/install-windows.ps1 -Prefix $prefix
+      - name: Verify POSIX installation into a separate directory
+        if: runner.os != 'Windows'
         shell: bash
         run: node scripts/install.mjs "$(node -p "require('node:path').join(require('node:os').tmpdir(), 'vision-core-'+process.env.GITHUB_RUN_ID)")" core
       - if: runner.os == 'Linux'

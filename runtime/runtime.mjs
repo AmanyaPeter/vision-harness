@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
 import { carrierEnvironment, defaultState, openPrivateMetadata, privateDirectory } from './platform.mjs'
-import { identifyWorkspace, inspectWorkspace, repositoryToolName } from './workspace.mjs'
+import { assertWorkspaceBackend, identifyWorkspace, inspectWorkspace, repositoryToolName } from './workspace.mjs'
 
 const require = createRequire(import.meta.url)
 const patch = fileURLToPath(new URL('vision.patch.yml', import.meta.url))
@@ -163,6 +163,7 @@ export async function submit(config, id, task, { secret, resume = false, signal 
   })
   try {
     const state = await readState(directory)
+    if (state.workspace) assertWorkspaceBackend()
     const route = { endpoint: config.endpoint, model: config.model ?? null }
     if (state.route && (state.route.endpoint !== route.endpoint || state.route.model !== route.model)) {
       throw new Error('Start a new session before changing the model route')

@@ -4,9 +4,6 @@ import { lstat, open } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
-
-const execute = promisify(execFile)
 const windows = process.platform === 'win32'
 const stateCheck = fileURLToPath(new URL('check-private-state.ps1', import.meta.url))
 const stateLimit = 4 * 1024 * 1024
@@ -45,14 +42,27 @@ export function carrierEnvironment(home = tmpdir()) {
 async function checkWindows(path, directory) {
   const { system } = windowsSystem()
   const powershell = join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-  try {
-    await execute(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', stateCheck], {
-      env: { ...carrierEnvironment(), VISION_STATE_CHECK_PATH: path, VISION_STATE_CHECK_KIND: directory ? 'directory' : 'file' },
-      timeout: 10_000, maxBuffer: 8192, windowsHide: true,
-    })
-  } catch {
-    throw new Error('Vision state requires a private Windows ACL with no reparse point')
+  // PowerShell needs the actual Windows profile and module directories to
+  // initialize. Preserve only Windows host variables, never task credentials.
+  const env = { ...carrierEnvironment() }
+  for (const key of ['USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'ProgramData',
+    'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'SystemDrive', 'COMPUTERNAME', 'PATHEXT']) {
+    if (process.env[key] !== undefined) env[key] = process.env[key]
   }
+  env.PSModulePath = join(system, 'WindowsPowerShell', 'v1.0', 'Modules')
+  env.VISION_STATE_CHECK_PATH = path
+  env.VISION_STATE_CHECK_KIND = directory ? 'directory' : 'file'
+  await new Promise((resolve, reject) => {
+    const child = execFile(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', stateCheck], {
+      cwd: system, env, timeout: 30_000, maxBuffer: 8192, windowsHide: true,
+    }, error => {
+      if (error) reject(new Error(error.killed ? 'Windows private-state ACL check timed out' :
+        'Vision state requires a private Windows ACL with no reparse point'))
+      else resolve()
+    })
+    child.stdin?.on('error', () => {})
+    child.stdin?.end()
+  })
 }
 
 export async function privateDirectory(path) {
