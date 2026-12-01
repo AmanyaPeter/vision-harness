@@ -9,3 +9,5 @@ The [donor registry](donors/registry.json) records observed licenses and file-le
 ## Runtime dependencies
 
 Vision now depends on `@deepseek-ai/dsh` and `@deepseek-ai/dsh-tools` version `0.2.3-alpha.3`, published by DeepSeek under MIT. The pinned inspected source is listed above. `package-lock.json` records resolved packages, integrity, and available license metadata. Vision supplies its own profile patch and Cordis plugin. No upstream or donor source files were transplanted. A distribution of bundled dependencies must review their individual notices and licenses.
+
+The optional Linux workspace adapter runs the system-installed **Bubblewrap** executable as a separate process. Tested package `0.12.0-1~deb13u1`, upstream [`2a76602a`](https://github.com/containers/bubblewrap/tree/2a76602a8c71f36c1527cf9fc3417d9149822e0c), LGPL-2.1-or-later for the implementation. The Vision repository does not distribute Bubblewrap or copy its source. The native query worker is original Vision code built with the platform C library. If redistributing the compiled binary, review the toolchain's applicable static-linking and source-distribution terms.

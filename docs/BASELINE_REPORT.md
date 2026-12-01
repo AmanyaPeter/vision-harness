@@ -1,5 +1,7 @@
 # DeepSeek Harness baseline
 
+This records the original baseline. The [environment audit](ENVIRONMENT_REPORT.md) supersedes the old SheetJS and selected-test blockers.
+
 The upstream source is [DeepSeek Harness at `841f76d3c51966375ebed9b25512ebce4ac02079`](https://github.com/deepseek-ai/deepseek-harness/tree/841f76d3c51966375ebed9b25512ebce4ac02079), version `0.2.3-alpha.3`. It is a Cordis-based TypeScript monorepo with 452 pnpm workspace projects on this revision. The lockfile pins npm dependencies and the Python SDK has a separate uv lock. Runtime and build dependencies include Cordis, Commander, Vite, TypeScript, tsx, and native Node-API components. The Python SDK declares Python 3.10 or later, Pydantic, and the matching runtime package. See the [architecture](ARCHITECTURE.md) and [notices](../THIRD_PARTY_NOTICES.md).
 
 ## Reproduce

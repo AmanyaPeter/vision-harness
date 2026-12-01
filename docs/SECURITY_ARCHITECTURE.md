@@ -14,3 +14,7 @@ The CLI is operated by a trusted local user. The model, output stream, tool argu
 | Injection | Prompt instructions are advisory. Permissions are decided outside the conversation; repo instruction discovery and externally loaded skills are disabled. | Tool denial verifies the permission response even when a model requests a prohibited action. |
 
 Run production deployments under an isolated OS identity with network policy, resource controls, and a private state root. Compromised same-user processes and malicious dependency code are outside this prototype's threat model. An interrupted process can leave a run lock. Confirm the worker has terminated before recovering the lock, and inspect the native checkpoint before considering replay.
+
+## Optional workspace worker
+
+The earlier profile description applies to the default session. Opt-in sessions add one repository tool with no writes or arbitrary execution. See the [workspace permission boundary](WORKSPACE.md) for OS controls, filesystem policy, coverage, and explicit limits. The provider network route remains distinct from the worker; provider egress is not governed by the workspace sandbox.

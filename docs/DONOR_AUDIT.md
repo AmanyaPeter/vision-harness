@@ -40,3 +40,9 @@ Additional discoveries are LangGraph for checkpoint contracts, Promptfoo for eva
 | [microsoft/markitdown](https://github.com/microsoft/markitdown/tree/ed178952a6672abdfd35b5f9e76a80b6cefc086e) | MIT | **Defer.** The converter coordinates heterogeneous document adapters. Conversion belongs in an isolated ingest process with hard data limits. |
 
 See [Codex dissection](CODEX_DISSECTION.md), [authorized investigation audit](INVESTIGATION_AUDIT.md), and the [capability matrix](CAPABILITY_MATRIX.md).
+
+## Workspace selection follow-up
+
+DeepSeek's pinned `native/system/packages/entry/src/main.c` is a Landlock launcher; Codex's pinned `codex-rs/linux-sandbox/src/bwrap.rs` demonstrates capability-specific mount and network assembly. Vision selected the separately maintained Bubblewrap executable for its descriptor-backed read-only mount, namespace and lifetime controls. The reviewed [Bubblewrap source](https://github.com/containers/bubblewrap/tree/2a76602a8c71f36c1527cf9fc3417d9149822e0c) implements these flags in `bubblewrap.c`. No launcher source was copied. An independent small worker keeps a narrower operation surface than a general shell.
+
+Existing Aider, Serena, tree-sitter, ast-grep, ripgrep, and Reverse Engineer Anything reviews inform indexing and evidence design. This slice uses no code from those donors. The source inventory is lexical and requires neither an LSP nor a binary-analysis framework. The REA evidence ledger remains a reference for an optional authorized investigation service.
