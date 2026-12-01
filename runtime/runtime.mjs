@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
 import { carrierEnvironment, defaultState, openPrivateMetadata, privateDirectory } from './platform.mjs'
-import { assertWorkspaceBackend, identifyWorkspace, inspectWorkspace, repositoryToolName } from './workspace.mjs'
+import { checkedCognition, controlCognition, finishCognition, inspectCognition, ordinaryTurn, prepareCognition } from './bokero.mjs'
+import { assertWorkspaceBackend, identifyWorkspace, inspectWorkspace, repositoryToolName, workspaceInstallation } from './workspace.mjs'
 
 const require = createRequire(import.meta.url)
 const patch = fileURLToPath(new URL('vision.patch.yml', import.meta.url))
@@ -84,6 +85,47 @@ export async function history(config, id) {
   return readState(await sessionPath(config, id))
 }
 
+async function withSessionLock(directory, operation) {
+  const lock = join(directory, '.running')
+  await mkdir(lock).catch(error => {
+    if (error.code === 'EEXIST') throw new Error('Session already has an active or interrupted run')
+    throw error
+  })
+  try {
+    return await operation(lock)
+  } finally {
+    await rm(lock, { recursive: true, force: true })
+  }
+}
+
+export async function cognition(config, id, action, args = [], secret) {
+  const directory = await sessionPath(config, id)
+  const inspect = state => inspectCognition(state, {
+    visionVersion: require('../package.json').version,
+    provider: (state.route ? state.route.endpoint.startsWith('http://127.0.0.1:') : config.loopback) ? 'local Messages fixture' : 'DeepSeek Messages',
+    model: state.route ? state.route.model : config.model ?? null,
+    platform: process.platform,
+    tools: ['vision_count_words', ...(state.workspace && workspaceInstallation() ? [repositoryToolName] : [])],
+    permissions: 'read-only',
+    taskBytes: config.maxTaskBytes,
+    timeoutMs: config.timeoutMs,
+  }, action === 'export')
+  if (action === 'events' && args.length <= 1) {
+    const profile = checkedCognition(await readState(directory))
+    return (profile?.journal ?? []).filter(event => args.length === 0 || event.kind === args[0])
+  }
+  if (['status', 'diagnostics', 'export'].includes(action) && args.length === 0) return inspect(await readState(directory))
+  return withSessionLock(directory, async () => {
+    const state = await readState(directory)
+    const sanitize = value => terminalText(redact(value, secret))
+    const sanitized = action === 'remember' && args.length === 3 ?
+      [sanitize(args[0]), args[1], sanitize(args[2])] : action === 'goal' ? args.map(sanitize) : args
+    controlCognition(state, action, sanitized)
+    await saveState(directory, state)
+    return inspect(state)
+  })
+}
+
 export async function runChild({ command, args, cwd, env, input, timeoutMs, signal, inherited = [], maxOutput = maximumOutput }) {
   signal?.throwIfAborted()
   return new Promise((resolveResult, reject) => {
@@ -156,13 +198,10 @@ export async function submit(config, id, task, { secret, resume = false, signal 
   if (!config.loopback && !secret) throw new Error('Set DEEPSEEK_API_KEY for the official endpoint')
   const credential = config.loopback ? 'vision-loopback-fixture' : secret
   const directory = await sessionPath(config, id)
-  const lock = join(directory, '.running')
-  await mkdir(lock).catch(error => {
-    if (error.code === 'EEXIST') throw new Error('Session already has an active or interrupted run')
-    throw error
-  })
-  try {
+  return withSessionLock(directory, async lock => {
     const state = await readState(directory)
+    const profile = checkedCognition(state)
+    if (profile?.enabled && profile.paused) throw new Error('Bokero session is paused')
     if (state.workspace) assertWorkspaceBackend()
     const route = { endpoint: config.endpoint, model: config.model ?? null }
     if (state.route && (state.route.endpoint !== route.endpoint || state.route.model !== route.model)) {
@@ -178,6 +217,13 @@ export async function submit(config, id, task, { secret, resume = false, signal 
       await writeFile(modelPatch, JSON.stringify([{ id: 'agent-default-model', config: { provider: 'deepseek-official', model: config.model } }]), { mode: 0o600 })
       args.push('--patch', modelPatch)
     }
+    const safeTask = redact(task, credential)
+    const turn = prepareCognition(state, safeTask, config.maxTaskBytes)
+    const providerInput = redact(turn?.input ?? ordinaryTurn(state, safeTask, config.maxTaskBytes), credential)
+    if (Buffer.byteLength(providerInput) > config.maxTaskBytes) {
+      throw new Error('The redacted task exceeds the configured byte limit')
+    }
+    if (turn) await saveState(directory, state)
     args.push('--json', '--permission-mode', 'read-only', '--approval-policy', 'never')
     if (state.upstream) args.push('--session-id', state.upstream)
     args.push('-')
@@ -186,7 +232,7 @@ export async function submit(config, id, task, { secret, resume = false, signal 
     let status = 'failed'
     try {
       const child = await runChild({
-        command: process.execPath, args, input: redact(task, credential), timeoutMs: config.timeoutMs, signal,
+        command: process.execPath, args, input: providerInput, timeoutMs: config.timeoutMs, signal,
         cwd: join(directory, 'workspace'),
         env: {
           ...carrierEnvironment(join(directory, 'harness')),
@@ -208,11 +254,10 @@ export async function submit(config, id, task, { secret, resume = false, signal 
       status = 'completed'
       result = terminalText(redact(decoded.final.text, credential))
     } finally {
+      if (turn) finishCognition(state, turn, status === 'failed' && signal?.aborted ? 'interrupted' : status, events)
       state.runs = [...state.runs.slice(-39), { started, durationMs: Date.now() - started, status, events }]
       await saveState(directory, state)
     }
     return result
-  } finally {
-    await rm(lock, { recursive: true, force: true })
-  }
+  })
 }

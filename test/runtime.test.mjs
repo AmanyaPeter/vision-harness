@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import test from 'node:test'
-import { configuration, history, redact, runChild, start, submit, terminalText } from '../runtime/runtime.mjs'
+import { cognition, configuration, history, redact, runChild, start, submit, terminalText } from '../runtime/runtime.mjs'
 
 async function temporary(t) {
   const path = await mkdtemp(join(tmpdir(), 'vision-test-'))
@@ -290,4 +290,103 @@ test('native overflow recovery compacts prior context and restores the compacted
   assert.match(restored, /Composed checkpoint/)
   const runs = (await history(config, id)).runs
   assert.equal(runs.flatMap(run => run.events).filter(event => event.type === 'tool_call').length, 1)
+})
+
+test('Bokero persists opt-in evidence and keeps the native permission boundary', async t => {
+  const endpoint = await mock(t, [
+    message({ type: 'tool_use', id: 'denied', name: 'bash', input: { command: 'true' } }, 'tool_use', 1),
+    message({ type: 'text', text: 'fixture completed' }, 'end_turn', 2),
+    message({ type: 'text', text: 'fixture resumed' }, 'end_turn', 3),
+    message({ type: 'text', text: 'ordinary Vision' }, 'end_turn', 4),
+  ])
+  const stateDirectory = await temporary(t)
+  const config = configuration({ VISION_STATE: stateDirectory, VISION_ENDPOINT: endpoint.endpoint })
+  const id = await start(config)
+  assert.equal((await cognition(config, id, 'status')).enabled, false)
+  const busy = join(stateDirectory, id, '.running')
+  await mkdir(busy)
+  await assert.rejects(cognition(config, id, 'enable'), /active or interrupted run/)
+  await rm(busy, { recursive: true })
+  await cognition(config, id, 'enable')
+  await cognition(config, id, 'mode', ['analytical'])
+  await cognition(config, id, 'goal', ['Verify the lighthouse diagram'])
+  await cognition(config, id, 'remember', ['compass', 'observation', 'compass allegedly points south'])
+  await cognition(config, id, 'remember', ['compass', 'observation', 'compass fixture points north'])
+  await cognition(config, id, 'remember', ['origin', 'fiction', 'compass kept me continuously awake while offline'])
+  await cognition(config, id, 'remember', ['fruit', 'lesson', 'oranges store well'])
+  await cognition(config, id, 'remember', ['credential', 'hypothesis', 'kept private: synthetic-test-secret'], 'synthetic-test-secret')
+  await assert.rejects(cognition(config, id, 'remember',
+    ['synthetic-test-secret', 'hypothesis', 'invalid key'], 'synthetic-test-secret'), /Invalid Bokero note/)
+  await cognition(config, id, 'pause')
+  await assert.rejects(submit(config, id, 'Use compass evidence'), /paused/)
+  assert.equal(endpoint.requests.length, 0)
+  await cognition(config, id, 'unpause')
+  assert.equal(await submit(config, id, 'Use compass evidence'), 'fixture completed')
+
+  const request = endpoint.requests[0]
+  const system = JSON.stringify(request.system)
+  const messages = JSON.stringify(request.messages)
+  assert.match(messages, /Bokero, a fictional experimental persona/)
+  assert.match(messages, /Separate evidence, inference and uncertainty/)
+  assert.doesNotMatch(system, /continuously awake|compass fixture/)
+  assert.match(messages, /compass fixture points north/)
+  assert.match(messages, /Verify the lighthouse diagram/)
+  assert.match(messages, /fiction.*continuously awake/)
+  assert.doesNotMatch(messages, /points south|oranges store well/)
+  assert.deepEqual(request.tools.map(tool => tool.name), ['vision_count_words'])
+
+  const cli = fileURLToPath(new URL('../runtime/cli.mjs', import.meta.url))
+  const probe = await runChild({ command: process.execPath, args: [cli, 'cognition', id, 'export'],
+    cwd: tmpdir(), env: { ...carrierEnvironment(), VISION_STATE: stateDirectory }, timeoutMs: 30_000 })
+  assert.equal(probe.code, 0)
+  const exported = JSON.parse(probe.stdout)
+  assert.equal(exported.mode, 'analytical')
+  assert.equal(exported.latest.status, 'completed')
+  assert.equal(exported.latest.toolFailures, 1)
+  assert.ok(exported.journal.some(event => event.kind === 'contradiction'))
+  const contradictions = await cognition(config, id, 'events', ['contradiction'])
+  assert.equal(contradictions.length, 1)
+  assert.ok(contradictions[0].appraisal.after > contradictions[0].appraisal.before)
+  assert.doesNotMatch(probe.stdout, /synthetic-test-secret/)
+  await cognition(config, id, 'forget', ['compass'])
+  const afterDelete = await cognition(config, id, 'export')
+  assert.equal(afterDelete.memory.some(note => note.key === 'compass'), false)
+  await cognition(config, id, 'disable')
+  assert.equal(await submit(config, id, 'Resume with the base persona', { resume: true }), 'fixture resumed')
+  assert.doesNotMatch(JSON.stringify(endpoint.requests[2].system), /Bokero, a fictional experimental persona/)
+  assert.match(JSON.stringify(endpoint.requests[2].messages.at(-1)), /ordinary Vision/)
+  const control = await start(config)
+  assert.equal(await submit(config, control, 'Use compass evidence'), 'ordinary Vision')
+  assert.doesNotMatch(JSON.stringify(endpoint.requests.at(-1).system), /Bokero/)
+  await cognition(config, id, 'clear')
+  assert.equal((await cognition(config, id, 'export')).memoryCount, 0)
+})
+
+test('Bokero records an interrupted authorized turn without an outbound request', async t => {
+  const endpoint = await mock(t, [])
+  const config = configuration({ VISION_STATE: await temporary(t), VISION_ENDPOINT: endpoint.endpoint })
+  const session = await start(config)
+  await cognition(config, session, 'enable')
+  await assert.rejects(submit(config, session, 'Interrupted fixture', { signal: AbortSignal.abort() }))
+  assert.equal(endpoint.requests.length, 0)
+  const state = await cognition(config, session, 'status')
+  assert.equal(state.latest.status, 'interrupted')
+  assert.equal((await cognition(config, session, 'events', ['interrupted'])).length, 1)
+})
+
+test('Bokero and a base Vision control use one model request each for the same fixture', async t => {
+  const endpoint = await mock(t, [1, 2].map(n => message({ type: 'text', text: 'same fixture answer' }, 'end_turn', n)))
+  const config = configuration({ VISION_STATE: await temporary(t), VISION_ENDPOINT: endpoint.endpoint })
+  const base = await start(config)
+  const experimental = await start(config)
+  await cognition(config, experimental, 'enable')
+  const task = 'Explain the synthetic compass'
+  assert.equal(await submit(config, base, task), 'same fixture answer')
+  assert.equal(await submit(config, experimental, task), 'same fixture answer')
+  assert.equal(endpoint.requests.length, 2)
+  assert.equal(endpoint.requests[0].system, endpoint.requests[1].system)
+  assert.deepEqual(endpoint.requests[0].tools, endpoint.requests[1].tools)
+  assert.doesNotMatch(JSON.stringify(endpoint.requests[0].messages), /Bokero/)
+  assert.match(JSON.stringify(endpoint.requests[1].messages), /Operator-selected profile for this turn/)
+  assert.ok((await cognition(config, experimental, 'status')).latest.contextBytes > 0)
 })
