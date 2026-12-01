@@ -20,6 +20,8 @@
 #include <unistd.h>
 
 #define MAX_FILE 65536
+#define MAX_POLICY_FILE 8192
+#define MAX_POLICY_DIRS (1 + 32 * MAX_DEPTH)
 #define MAX_ENTRIES 1500
 #define MAX_MATCHES 32
 #define MAX_PATH 512
@@ -90,7 +92,7 @@ static int admitted_file(const char *name) {
         strcmp(name, "go.mod") == 0;
 }
 
-static int admitted_path(const char *path) {
+static int admitted_path(const char *path, int file) {
     size_t length = strlen(path);
     if (length == 0 || length >= MAX_PATH || *path == '/' || path[length - 1] == '/') return 0;
     char copy[MAX_PATH];
@@ -102,7 +104,7 @@ static int admitted_path(const char *path) {
         if (!admitted_name(part)) return 0;
         part = slash + 1;
     }
-    return admitted_name(part) && admitted_file(part);
+    return admitted_name(part) && (!file || admitted_file(part));
 }
 
 static void quoted(const char *value, size_t size) {
@@ -120,6 +122,40 @@ struct scan {
     int root, visited, results, truncated, symbols, filenames;
     const char *query;
 };
+
+/* Policy files are operator-local input, never model-visible tool output. */
+static int emit_policy(int root, const char *directory) {
+    char path[MAX_PATH];
+    if (strcmp(directory, ".") == 0) strcpy(path, ".gitignore");
+    else {
+        if (!admitted_path(directory, 0)) return -1;
+        int length = snprintf(path, sizeof path, "%s/.gitignore", directory);
+        if (length < 0 || length >= (int)sizeof path) return -1;
+    }
+    int fd = open_relative(root, path, O_RDONLY);
+    if (fd < 0) return errno == ENOENT ? 0 : -1;
+    struct stat stat;
+    if (fstat(fd, &stat) || !S_ISREG(stat.st_mode) || stat.st_nlink != 1 || stat.st_size > MAX_POLICY_FILE) {
+        close(fd);
+        return -1;
+    }
+    char data[MAX_POLICY_FILE + 1];
+    size_t used = 0;
+    while (used < sizeof data) {
+        ssize_t n = read(fd, data + used, sizeof data - used);
+        if (n < 0) { close(fd); return -1; }
+        if (!n) break;
+        used += (size_t)n;
+    }
+    close(fd);
+    if (used > MAX_POLICY_FILE || memchr(data, 0, used)) return -1;
+    printf("{\"directory\":");
+    quoted(directory, strlen(directory));
+    printf(",\"policy\":");
+    quoted(data, used);
+    puts("}");
+    return 0;
+}
 
 static int continuation_byte(unsigned char byte) {
     return (byte & 0xc0) == 0x80;
@@ -249,6 +285,11 @@ int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "probe") == 0) return probe(argv[2]);
     struct scan state = {.root = open("/workspace", O_PATH | O_DIRECTORY | O_CLOEXEC)};
     if (state.root < 0 || argc < 2) return 3;
+    if (argc >= 3 && argc <= MAX_POLICY_DIRS + 2 && strcmp(argv[1], "policy") == 0) {
+        for (int i = 2; i < argc; i++)
+            if (emit_policy(state.root, argv[i])) return 4;
+        return ferror(stdout) ? 7 : 0;
+    }
     if (argc == 2 && strcmp(argv[1], "list") == 0) walk(&state, "", 0);
     else if (argc == 3 && (strcmp(argv[1], "search") == 0 || strcmp(argv[1], "symbol") == 0 || strcmp(argv[1], "find") == 0)
         && *argv[2] && strlen(argv[2]) <= 128) {
@@ -256,7 +297,7 @@ int main(int argc, char **argv) {
         state.filenames = strcmp(argv[1], "find") == 0;
         state.query = argv[2];
         walk(&state, "", 0);
-    } else if (argc == 5 && strcmp(argv[1], "read") == 0 && admitted_path(argv[2])) {
+    } else if (argc == 5 && strcmp(argv[1], "read") == 0 && admitted_path(argv[2], 1)) {
         int start = parse_positive(argv[3], MAX_FILE + 1), count = parse_positive(argv[4], MAX_MATCHES);
         if (!start || !count || inspect_file(&state, argv[2], start, count)) return 4;
     } else return 4;

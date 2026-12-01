@@ -75,3 +75,25 @@ test('native worker enforces namespace, syscall, data and resource boundaries', 
   await mkdir(repository)
   await assert.rejects(request({ operation: 'list' }), /Approved workspace has changed/)
 })
+
+test('repository exclusions apply to scans and direct excerpts without relaxing fixed policy', async t => {
+  if (!sandboxAvailable() && !process.env.VISION_REQUIRE_WORKSPACE_TESTS) return t.skip('Bubblewrap descriptor binding unavailable')
+  const { repository, workspace, outside } = await fixture(t)
+  const request = input => inspectWorkspace(workspace, input, { runChild })
+  await mkdir(join(repository, 'pruned'))
+  await writeFile(join(repository, '.gitignore'), 'root-only.js\n/pruned/\n!.env\n')
+  await writeFile(join(repository, 'src', '.gitignore'), '*.js\n!keep.js\n')
+  await writeFile(join(repository, 'pruned', '.gitignore'), '!visible.js\n')
+  for (const path of ['root-only.js', 'src/keep.js', 'pruned/visible.js']) {
+    await writeFile(join(repository, path), 'ignoreFixtureEvidence\n')
+  }
+  const scan = await request({ operation: 'search', query: 'ignoreFixtureEvidence' })
+  assert.deepEqual(scan.rows.map(row => row.path), ['src/keep.js'])
+  for (const path of ['root-only.js', 'src/math.js', 'pruned/visible.js', '.env']) {
+    await assert.rejects(request({ operation: 'read', path }), /denied|unavailable/)
+  }
+  assert.equal((await request({ operation: 'read', path: 'src/keep.js' })).rows.length, 1)
+  await rm(join(repository, '.gitignore'))
+  await symlink(outside, join(repository, '.gitignore'))
+  await assert.rejects(request({ operation: 'list' }), /ignore rules/)
+})

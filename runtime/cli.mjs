@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { configuration, history, runChild, runtimeExecutable, start, submit } from './runtime.mjs'
+import { tmpdir } from 'node:os'
+import { carrierEnvironment, platformCapabilities } from './platform.mjs'
 import { toolName } from './plugin.mjs'
-import { repositoryToolName } from './workspace.mjs'
+import { repositoryToolName, workspaceInstallation } from './workspace.mjs'
 
 async function readTask(limit) {
   const chunks = []
@@ -24,21 +26,24 @@ async function run() {
   const needsId = ['submit', 'resume', 'history'].includes(command)
   if (rest.length || (needsId ? !id : id !== undefined)) throw new Error('Invalid arguments. See vision help.')
   const json = value => console.log(JSON.stringify(value, null, 2))
+  const platform = platformCapabilities()
+  const workspaceInstalled = workspaceInstallation()
   switch (command) {
     case 'config': return json(config)
     case 'capabilities': return json({ provider: 'DeepSeek Messages', mode: 'read-only',
-      tool: toolName, workspaceTool: repositoryToolName, workspaceOptIn: 'VISION_WORKSPACE at start',
+      ...platform, tool: toolName, workspaceInstalled, workspaceTool: workspaceInstalled ? repositoryToolName : null,
       sessions: true, arbitraryCommands: false, mcp: false })
     case 'tools': return json([{ name: toolName, input: { text: 'string' }, sideEffects: false },
-      { name: repositoryToolName, optional: true, input: { operation: 'list | map | find | search | symbol | read',
-        path: 'string', query: 'string', start: 'string', count: 'string' }, sideEffects: false }])
+      ...(workspaceInstalled ? [{ name: repositoryToolName, optional: true,
+        input: { operation: 'list | map | find | search | symbol | read', path: 'string', query: 'string',
+          start: 'string', count: 'string' }, sideEffects: false }] : [])])
     case 'start': return console.log(await start(config))
     case 'history': return json(await history(config, id))
     case 'diagnostics': {
       const result = await runChild({ command: process.execPath, args: [runtimeExecutable(), '--version'],
-        cwd: '/', env: {}, timeoutMs: 5000 })
+        cwd: tmpdir(), env: carrierEnvironment(), timeoutMs: 5000 })
       if (result.code !== 0) throw new Error('DeepSeek Harness version check failed')
-      return json({ node: process.version, harness: result.stdout.trim(), platform: process.platform })
+      return json({ node: process.version, harness: result.stdout.trim(), ...platform, workspaceInstalled })
     }
     case 'submit':
     case 'resume': {

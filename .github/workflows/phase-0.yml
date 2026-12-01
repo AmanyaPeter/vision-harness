@@ -6,9 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  smoke:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -17,8 +21,11 @@ jobs:
         with:
           node-version: '24.22.3'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Build the Linux workspace worker and check JavaScript
-        run: npm run build
-      - name: Run keyless runtime and supported workspace tests
-        run: npm test
-      - run: bash scripts/smoke-test.sh
+      - run: npm run build
+      - run: npm test
+      - run: node runtime/cli.mjs diagnostics
+      - name: Verify installation into a separate directory
+        shell: bash
+        run: node scripts/install.mjs "$(node -p "require('node:path').join(require('node:os').tmpdir(), 'vision-core-'+process.env.GITHUB_RUN_ID)")" core
+      - if: runner.os == 'Linux'
+        run: bash scripts/smoke-test.sh

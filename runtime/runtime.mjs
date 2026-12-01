@@ -1,12 +1,11 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, rename, rm, writeFile, lstat } from 'node:fs/promises'
-import { constants } from 'node:fs'
-import { homedir } from 'node:os'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
+import { carrierEnvironment, defaultState, openPrivateMetadata, privateDirectory } from './platform.mjs'
 import { identifyWorkspace, inspectWorkspace, repositoryToolName } from './workspace.mjs'
 
 const require = createRequire(import.meta.url)
@@ -30,19 +29,12 @@ export function configuration(env = process.env) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 300_000) throw new Error('Invalid VISION_TIMEOUT_MS')
   if (!Number.isSafeInteger(maxTaskBytes) || maxTaskBytes < 1 || maxTaskBytes > 65_536) throw new Error('Invalid VISION_MAX_TASK_BYTES')
   return { requestedWorkspace: env.VISION_WORKSPACE, endpoint: endpoint.href, loopback, model, timeoutMs, maxTaskBytes,
-    state: resolve(env.VISION_STATE ?? join(homedir(), '.vision-harness')) }
+    state: resolve(env.VISION_STATE ?? defaultState(env)) }
 }
 
 export function redact(text, secret = '') {
   const value = text.replace(/\b(?:sk|ghp)[-_][a-zA-Z0-9_-]{8,}\b/gu, '[redacted]')
   return secret ? value.replaceAll(secret, '[redacted]') : value
-}
-
-async function privateDirectory(path) {
-  const info = await lstat(path)
-  if (!info.isDirectory() || (info.mode & 0o077) !== 0 || info.uid !== process.getuid()) {
-    throw new Error('Vision state requires a private directory owned by the current user')
-  }
 }
 
 async function sessionPath(config, id) {
@@ -54,12 +46,8 @@ async function sessionPath(config, id) {
 }
 
 async function readState(directory) {
-  const file = await open(join(directory, 'session.json'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  const file = await openPrivateMetadata(join(directory, 'session.json'))
   try {
-    const info = await file.stat()
-    if (!info.isFile() || (info.mode & 0o077) !== 0 || info.uid !== process.getuid() || info.size > 4 * 1024 * 1024) {
-      throw new Error('Invalid Vision session metadata file')
-    }
     return JSON.parse(await file.readFile('utf8'))
   } finally {
     await file.close()
@@ -77,15 +65,17 @@ async function saveState(directory, state) {
 }
 
 export async function start(config) {
-  await mkdir(config.state, { recursive: true, mode: 0o700 })
-  await privateDirectory(config.state)
   const workspace = config.requestedWorkspace ? await identifyWorkspace(config.requestedWorkspace) : null
   if (workspace) await inspectWorkspace(workspace, { operation: 'probe' }, { probe: true, runChild })
+  await mkdir(config.state, { recursive: true, mode: 0o700 })
+  await privateDirectory(config.state)
   const id = randomUUID()
   const directory = join(config.state, id)
   await mkdir(directory, { mode: 0o700 })
+  await privateDirectory(directory)
   await mkdir(join(directory, 'workspace'), { mode: 0o700 })
   await mkdir(join(directory, 'harness'), { mode: 0o700 })
+  for (const name of ['workspace', 'harness']) await privateDirectory(join(directory, name))
   await saveState(directory, { id, upstream: null, route: null, workspace, runs: [] })
   return id
 }
@@ -198,8 +188,7 @@ export async function submit(config, id, task, { secret, resume = false, signal 
         command: process.execPath, args, input: redact(task, credential), timeoutMs: config.timeoutMs, signal,
         cwd: join(directory, 'workspace'),
         env: {
-          PATH: '/usr/bin:/bin',
-          HOME: join(directory, 'harness'),
+          ...carrierEnvironment(join(directory, 'harness')),
           DSH_HOME: join(directory, 'harness'),
           DSH_AGENTS_HOME: join(directory, 'harness', 'agents'),
           DEEPSEEK_BASE_URL: config.endpoint,
