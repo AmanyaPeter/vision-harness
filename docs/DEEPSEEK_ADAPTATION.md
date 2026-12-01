@@ -13,3 +13,5 @@ Vision uses the native `deepseek-official` path from [pinned DeepSeek Harness](h
 The deterministic tests exercise native loopback Messages SSE and multistep tool results. They do not verify network redirects, live authentication, real model reliability, context limits, or model pricing.
 
 The read-only workspace milestone added loopback tests for a 429 with a one-second Retry-After and for an incomplete tool stream. The retry sends the same message list in a single Vision run, and the incomplete stream dispatches no tool and leaves the prior session resumable. Threshold compaction, provider token limits, and live inference remain unverified.
+
+The independence milestone exercises provider-confirmed context overflow in a full Vision session. A synthetic Messages server returns a canonical overflow, delivers a summary, and accepts a resumed request. The fixture verifies that the current operator instruction and summary survive, the oversized historical prefix is replaced, the earlier tool is not replayed, and a fresh process restores the compacted checkpoint. Automatic threshold selection and real model summarization quality remain unverified.

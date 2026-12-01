@@ -43,7 +43,7 @@ async function mock(t, replies) {
     const events = replies[requests.length - 1]
     if (events?.status) {
       response.writeHead(events.status, { 'content-type': 'application/json', ...events.headers })
-      response.end(JSON.stringify({ error: { message: 'synthetic error' } }))
+      response.end(JSON.stringify({ error: { message: events.message ?? 'synthetic error' } }))
       return
     }
     if (!events) {
@@ -262,4 +262,32 @@ test('Windows state rejects an ACL granting Everyone access', { skip: process.pl
   })
   assert.equal(grant.code, 0)
   await assert.rejects(start(configuration({ VISION_STATE: state })), /private Windows ACL/)
+})
+
+test('native overflow recovery compacts prior context and restores the compacted session', async t => {
+  const answer = (text, index) => message({ type: 'text', text }, 'end_turn', index)
+  const endpoint = await mock(t, [
+    message({ type: 'tool_use', id: 'historical-pair', name: 'vision_count_words', input: { text: 'one two three' } }, 'tool_use', 1),
+    answer('historical turn completed', 2),
+    { status: 400, message: 'maximum context length exceeded' },
+    answer('Composed checkpoint: previous tool returned three. Preserve operator boundary.', 4),
+    answer('recovered after compaction', 5),
+    answer('restored compacted history', 6),
+  ])
+  const config = configuration({ VISION_STATE: await temporary(t), VISION_ENDPOINT: endpoint.endpoint, VISION_TIMEOUT_MS: '20000' })
+  const id = await start(config)
+  await submit(config, id, 'ARCHIVE_FIXTURE_MARKER ' + 'historical context item '.repeat(300))
+  assert.equal(await submit(config, id, 'Continue within the operator boundary', { resume: true }), 'recovered after compaction')
+  assert.equal(await submit(config, id, 'Restore the saved checkpoint', { resume: true }), 'restored compacted history')
+  assert.equal(endpoint.requests.length, 6)
+  const overflow = JSON.stringify(endpoint.requests[2].messages)
+  const recovered = JSON.stringify(endpoint.requests[4].messages)
+  const restored = JSON.stringify(endpoint.requests[5].messages)
+  assert.match(overflow, /ARCHIVE_FIXTURE_MARKER/)
+  assert.match(recovered, /Composed checkpoint/)
+  assert.match(recovered, /Continue within the operator boundary/)
+  assert.doesNotMatch(recovered, /ARCHIVE_FIXTURE_MARKER/)
+  assert.match(restored, /Composed checkpoint/)
+  const runs = (await history(config, id)).runs
+  assert.equal(runs.flatMap(run => run.events).filter(event => event.type === 'tool_call').length, 1)
 })
