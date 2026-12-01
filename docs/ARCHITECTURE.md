@@ -35,3 +35,5 @@ The operator CLI validates configuration and starts the pinned `dsh` headless ca
 See the [upstream runtime decision](decisions/0001-upstream-runtime.md), [capability boundary decision](decisions/0002-capability-boundary.md), and [security architecture](SECURITY_ARCHITECTURE.md). The next [subsystem designs](SUBSYSTEMS.md) give the acceptance bar for deferred capabilities.
 
 The [workspace worker](WORKSPACE.md) adds an optional OS boundary for repository operations. The model carrier retains the native conversation and provider route; it asks a bounded worker to query a descriptor-bound mount. The session persists the operator's workspace choice independently of model instructions.
+
+The [platform layer](PLATFORMS.md) separates core state checks from repository isolation. Unsupported worker backends remain unavailable. The standalone installer shares the pinned runtime with development.

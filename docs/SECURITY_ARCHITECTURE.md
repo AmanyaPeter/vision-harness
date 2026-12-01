@@ -18,3 +18,5 @@ Run production deployments under an isolated OS identity with network policy, re
 ## Optional workspace worker
 
 The earlier profile description applies to the default session. Opt-in sessions add one repository tool with no writes or arbitrary execution. See the [workspace permission boundary](WORKSPACE.md) for OS controls, filesystem policy, coverage, and explicit limits. The provider network route remains distinct from the worker; provider egress is not governed by the workspace sandbox.
+
+The Windows state checker rejects broad and null DACLs and reparse points before using state. It grants no workspace access. The Linux ignore matcher is a fixed subprocess with an empty environment and a deadline. Ignore rules add visibility restrictions while the worker retains its OS sandbox.

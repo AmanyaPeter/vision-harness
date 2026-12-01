@@ -24,10 +24,20 @@ The frozen Vision install succeeded before changes (642 packages). The original 
 - The benchmark fixture is synthetic. Build wall time was 0.400 s and the standalone sandbox suite took 0.184 s on one run. The worker binary was 813,648 bytes. There is no model-quality or speedup claim.
 - Repository ignore files, structured or semantic search, compaction threshold and token-budget verification are still missing. Phases 4 and 5 remain pending. Live inference, mutation, authorized test execution, project memory, MCP and skills are untested or unimplemented.
 
-## Next task
-
-Complete Phase 3's repository and context gates. Add a reviewed ignore-rule implementation that cannot loosen the sensitive-path policy and verify it on nested synthetic repositories. Measure coverage of lexical results against an optional structural index. Force compaction in a controlled pinned-provider fixture and assert that constraints and paired tool events survive restoration. Only then add a distinct write-enabled worker with operator approval and stale-content checks.
-
 ## Environment audit follow-up
 
 The SheetJS endpoint and frozen upstream install now work. The selected agent-loop, DeepSeek adapter and compaction suites passed 306 tests after unsetting Node's startup proxy flag for the synthetic loopback run, as required by upstream. The complete source build passed all 10 gates and the built upstream CLI passed its keyless smoke. See the [environment report](ENVIRONMENT_REPORT.md) for reproducible commands and the proposed setup replacement. The worker now supports literal path matching and preserves the actual match on long UTF-8 lines. Repository ignore policy, deeper navigation and an end-to-end Vision threshold-triggered compaction fixture remain next.
+
+## Independence milestone
+
+The release/vision-v1 branch is based on merge commit f18ff3d2038489d330dc4660a4863c6753c0833c. The runtime separates core state validation from optional repository isolation. The Linux worker keeps its descriptor-mounted Bubblewrap backend. Windows and macOS have no repository backend. Windows has a native private-state DACL validator and installer with a CI lane for verification. See [platform setup](PLATFORMS.md).
+
+The staged installers use the locked DeepSeek release without Codex Cloud. Linux provides core and engineering profiles. The engineering installer probes the isolated worker before promotion. The pinned node-ignore matcher applies root and nested repository exclusions without relaxing the worker's fixed policy.
+
+### Resume here
+
+1. Review the Windows and macOS CI results. Verify clean-machine installs on native Windows and Linux Mint. Exercise private-state, reparse-point, and ACL fixtures before designing native repository reads.
+2. Complete structural navigation and a Vision end-to-end forced-compaction fixture. Preserve authority boundaries and tool call/result pairing with the native carrier. Measure the existing inventory against an optional pinned structural index.
+3. Add a write-enabled backend only after stale-content checks, structured approvals, and rollback tests pass. Then continue controlled execution, memory, MCP, and the later release gates.
+
+Signed artifacts, platform parity, live model verification, and the v1 release gates remain open.

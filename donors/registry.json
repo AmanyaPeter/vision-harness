@@ -427,6 +427,17 @@
       ],
       "disposition": "adopt",
       "assessment": "Use the Debian-provided v0.12 command as a separate process. The inspected implementation supports read-only descriptor bind mounts, namespace isolation, environment clearing, and parent-death cleanup. Vision carries no copied Bubblewrap source."
+    },
+    {
+      "repository": "kaelzhang/node-ignore",
+      "commit": "84d052ddfe7c326b01b306154e06709d6e7e2ed8",
+      "license": "MIT",
+      "evidence": [
+        "index.js",
+        "LICENSE-MIT"
+      ],
+      "disposition": "adopt",
+      "assessment": "Pinned pure gitignore pattern matcher 7.0.5. Vision layers directory rules and runs the matcher in a credential-free, time-bounded child. No source copied."
     }
   ]
 }
