@@ -39,4 +39,4 @@ Live submission requires an existing `DEEPSEEK_API_KEY` in the operator's enviro
 
 The optional read-only worker needs Linux Bubblewrap with read-only descriptor binding and a C toolchain. Use `VISION_WORKSPACE=/path/to/repo node runtime/cli.mjs start` to opt in for that session. It adds source inventory, literal search, identifier lookup, and excerpts. See the [workspace setup and limits](docs/WORKSPACE.md) for the full command sequence and keyless test procedure.
 
-For a standalone installation, see [platform setup](docs/PLATFORMS.md). The native Windows and macOS paths are experimental pending native verification.
+For a standalone installation, see [platform setup](docs/PLATFORMS.md). The macOS core passed hosted CI. Native Windows remains experimental pending its private-state checks.

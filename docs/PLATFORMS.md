@@ -12,8 +12,8 @@ Vision retains the published DeepSeek Harness `0.2.3-alpha.3` with a bounded Cor
 |---|---|---|
 | Debian 13 Linux x86-64 | Install and mock sessions verified on the current host | Verified with Bubblewrap descriptor binding, namespaces, seccomp, and read-only mounts |
 | Linux Mint and compatible Ubuntu | Native Bash installer prepared; exact distributions still need validation | Engineering installation requires compatible kernel and descriptor-binding Bubblewrap; it fails if the isolated probe cannot start |
-| Native Windows | Experimental installer and private-state DACL validator awaiting native results | Disabled; upstream ACL backend is insufficient for read/network parity |
-| macOS | Portable core build and installation path awaiting native results | Disabled pending independent containment verification |
+| Native Windows | Experimental installer. Windows CI failed in private-state verification | Disabled; upstream ACL backend is insufficient for read/network parity |
+| macOS | Hosted macOS core build, tests, and standalone install passed | Disabled pending independent containment verification |
 | WSL2 | Optional use of Linux installer within the distribution; not verified | Require a passing worker probe on the selected filesystem, prefer the distro-native filesystem; Windows-mounted workspaces are unverified |
 
 ## Install from a trusted checkout
@@ -41,3 +41,9 @@ Only the core profile is exposed. It uses native PowerShell for literal-path DAC
 On macOS, run `node scripts/install.mjs "$HOME/Library/Application Support/Vision/app" core`. On POSIX the existing `~/.vision-harness` default is retained to preserve sessions. Windows defaults to `%LOCALAPPDATA%\Vision\state` when its environment supplies a valid absolute location. `VISION_STATE` remains an explicit override.
 
 For a reproducible pre-release source bundle, build from a reviewed commit with `git archive --format=zip -o vision-source.zip HEAD`. The archive includes the lockfile and user-space installers. Native signed artifacts, updates and rollback, uninstallation automation, and clean-machine Windows/Mint release evidence remain open.
+
+## Verification record
+
+At code commit 1805213, the strict Debian cloud suite passed 15 tests with one Windows-only skip. Both install profiles passed and an installed core handled a mock turn outside the checkout. Ubuntu and macOS hosted CI passed their core and standalone installation checks. Native workspace isolation was verified on the Debian cloud worker.
+
+The Windows job built successfully. Its first run hit the ten-second ACL-helper deadline. After preserving only host variables, closing the helper's stdin and increasing the deadline, the retry still failed seven tests with a mix of ACL denials and a timeout. Five passed and four were skipped. Native installer verification sits after the failed tests and did not run. The fail-closed ACL behavior stays in place while the Windows backend is investigated. See the [cross-platform run](https://github.com/AmanyaPeter/vision-harness/actions/runs/46662401521).

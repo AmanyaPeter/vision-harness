@@ -36,7 +36,7 @@ The staged installers use the locked DeepSeek release without Codex Cloud. Linux
 
 ### Resume here
 
-1. Review the Windows and macOS CI results. Verify clean-machine installs on native Windows and Linux Mint. Exercise private-state, reparse-point, and ACL fixtures before designing native repository reads.
+1. Resolve the Windows private-state gate reported in [platform verification](PLATFORMS.md). Separate PowerShell startup, owner-SID, and DACL checks on a native runner with synthetic NTFS fixtures. Consider a reviewed native security-descriptor adapter if shell startup remains unreliable. Then verify clean-machine Windows and Linux Mint installs. Ubuntu and macOS CI passed at code commit 1805213.
 2. Complete structural navigation and automatic-threshold compaction verification. Provider-triggered overflow compaction and restored checkpoints already have a full Vision fixture. Preserve authority boundaries and tool call/result pairing with the native carrier. Measure the existing inventory against an optional pinned structural index.
 3. Add a write-enabled backend only after stale-content checks, structured approvals, and rollback tests pass. Then continue controlled execution, memory, MCP, and the later release gates.
 
