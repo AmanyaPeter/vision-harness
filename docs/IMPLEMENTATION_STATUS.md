@@ -14,3 +14,7 @@ The provider source build remains blocked by the CDN egress failure described in
 ## Phase 3–5 directive milestone
 
 The opt-in [workspace worker](WORKSPACE.md) adds bounded read-only repository discovery, literal search, identifier lookup and excerpts under verified Linux isolation. Vision keeps the native DeepSeek carrier, replay and session store. The worker is implemented independently and invokes the system Bubblewrap executable. Phase 3 remains partial until repository ignore semantics, deeper navigation and threshold-triggered compaction are verified. Phase 4 project memory and Phase 5 authorized mutation and verification remain pending.
+
+## Genesis to Independence milestone
+
+Core state checks and repository isolation are separated. The source installer stages an independent copy of the lockfile and runtime. The Linux engineering profile verifies the existing sandbox. Native Windows and macOS CI is defined. Both targets keep repository tools disabled. Bounded root and nested ignore rules use pinned node-ignore.

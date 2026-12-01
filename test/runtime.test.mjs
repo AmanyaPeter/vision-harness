@@ -2,6 +2,9 @@ import { sandboxAvailable } from './workspace-fixture.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { mkdtemp, readFile, rm, symlink, chmod, mkdir, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { carrierEnvironment, platformCapabilities } from '../runtime/platform.mjs'
+import { assertWorkspaceBackend } from '../runtime/workspace.mjs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
@@ -40,7 +43,7 @@ async function mock(t, replies) {
     const events = replies[requests.length - 1]
     if (events?.status) {
       response.writeHead(events.status, { 'content-type': 'application/json', ...events.headers })
-      response.end(JSON.stringify({ error: { message: 'synthetic error' } }))
+      response.end(JSON.stringify({ error: { message: events.message ?? 'synthetic error' } }))
       return
     }
     if (!events) {
@@ -67,7 +70,7 @@ test('configuration rejects remote overrides, unsafe identifiers and invalid lim
 
 test('fixed subprocess execution reports command failure, timeout and cancellation', async () => {
   const execute = (script, timeoutMs = 1000, signal) => runChild({
-    command: process.execPath, args: ['-e', script], env: {}, cwd: '/', timeoutMs, signal,
+    command: process.execPath, args: ['-e', script], env: carrierEnvironment(), cwd: tmpdir(), timeoutMs, signal,
   })
   assert.deepEqual(await execute("process.stdout.write('value'); process.exitCode = 7"), { code: 7, stdout: 'value' })
   await assert.rejects(execute('setInterval(() => {}, 1000)', 100), /timed out/)
@@ -86,10 +89,12 @@ test('state denies traversal, symlinks, unsafe modes, missing credentials and ov
   await assert.rejects(submit(config, id, 'test'), /DEEPSEEK_API_KEY/)
   await assert.rejects(submit({ ...config, loopback: true }, id, 'test', { resume: true }), /no upstream checkpoint/)
   const alias = '00000000-0000-0000-0000-000000000001'
-  await symlink(join(state, id), join(state, alias))
+  await symlink(join(state, id), join(state, alias), process.platform === 'win32' ? 'junction' : 'dir')
   await assert.rejects(history(config, alias), /private directory/)
-  await chmod(join(state, id), 0o755)
-  await assert.rejects(history(config, id), /private directory/)
+  if (process.platform !== 'win32') {
+    await chmod(join(state, id), 0o755)
+    await assert.rejects(history(config, id), /private directory/)
+  }
 })
 
 test('redacts known credentials and common token forms', () => {
@@ -140,9 +145,9 @@ test('the CLI submits stdin through a configured native model route', async t =>
   async function invoke(args, input) {
     return runChild({
       command: process.execPath,
-      args: [cli.pathname, ...args],
-      cwd: '/',
-      env: { VISION_STATE: state, VISION_ENDPOINT: endpoint.endpoint, VISION_MODEL: 'deepseek-v4-pro' },
+      args: [fileURLToPath(cli), ...args],
+      cwd: tmpdir(),
+      env: { ...carrierEnvironment(), VISION_STATE: state, VISION_ENDPOINT: endpoint.endpoint, VISION_MODEL: 'deepseek-v4-pro' },
       input,
       timeoutMs: 15_000,
     })
@@ -237,4 +242,52 @@ test('repository tool context is capped across calls within a turn', async t => 
   const results = (await history(config, id)).runs[0].events.filter(event => event.type === 'tool_result')
   assert.deepEqual(results.map(event => event.status), ['completed', 'completed', 'error'])
   assert.match(JSON.stringify(endpoint.requests.at(-1).messages), /Repository context byte budget exceeded/)
+})
+
+test('unsupported repository backends fail closed regardless of the core platform', () => {
+  for (const platform of ['win32', 'darwin']) {
+    assert.equal(platformCapabilities(platform).repositoryBackend, null)
+    assert.throws(() => assertWorkspaceBackend(platform), /unavailable on this platform/)
+  }
+  assert.equal(platformCapabilities('linux').repositoryBackend, 'bubblewrap')
+})
+
+test('Windows state rejects an ACL granting Everyone access', { skip: process.platform !== 'win32' }, async t => {
+  const state = await temporary(t)
+  const { SystemRoot } = carrierEnvironment()
+  const grant = await runChild({
+    command: join(SystemRoot, 'System32', 'icacls.exe'),
+    args: [state, '/grant', '*S-1-1-0:(OI)(CI)R'],
+    cwd: tmpdir(), env: carrierEnvironment(), timeoutMs: 10_000,
+  })
+  assert.equal(grant.code, 0)
+  await assert.rejects(start(configuration({ VISION_STATE: state })), /private Windows ACL/)
+})
+
+test('native overflow recovery compacts prior context and restores the compacted session', async t => {
+  const answer = (text, index) => message({ type: 'text', text }, 'end_turn', index)
+  const endpoint = await mock(t, [
+    message({ type: 'tool_use', id: 'historical-pair', name: 'vision_count_words', input: { text: 'one two three' } }, 'tool_use', 1),
+    answer('historical turn completed', 2),
+    { status: 400, message: 'maximum context length exceeded' },
+    answer('Composed checkpoint: previous tool returned three. Preserve operator boundary.', 4),
+    answer('recovered after compaction', 5),
+    answer('restored compacted history', 6),
+  ])
+  const config = configuration({ VISION_STATE: await temporary(t), VISION_ENDPOINT: endpoint.endpoint, VISION_TIMEOUT_MS: '20000' })
+  const id = await start(config)
+  await submit(config, id, 'ARCHIVE_FIXTURE_MARKER ' + 'historical context item '.repeat(300))
+  assert.equal(await submit(config, id, 'Continue within the operator boundary', { resume: true }), 'recovered after compaction')
+  assert.equal(await submit(config, id, 'Restore the saved checkpoint', { resume: true }), 'restored compacted history')
+  assert.equal(endpoint.requests.length, 6)
+  const overflow = JSON.stringify(endpoint.requests[2].messages)
+  const recovered = JSON.stringify(endpoint.requests[4].messages)
+  const restored = JSON.stringify(endpoint.requests[5].messages)
+  assert.match(overflow, /ARCHIVE_FIXTURE_MARKER/)
+  assert.match(recovered, /Composed checkpoint/)
+  assert.match(recovered, /Continue within the operator boundary/)
+  assert.doesNotMatch(recovered, /ARCHIVE_FIXTURE_MARKER/)
+  assert.match(restored, /Composed checkpoint/)
+  const runs = (await history(config, id)).runs
+  assert.equal(runs.flatMap(run => run.events).filter(event => event.type === 'tool_call').length, 1)
 })

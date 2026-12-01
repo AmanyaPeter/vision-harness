@@ -3,14 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "^24.22.3 || >=26.13.1" },
-  "bin": { "vision": "./runtime/cli.mjs" },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "bin": {
+    "vision": "./runtime/cli.mjs"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "build": "node --check runtime/cli.mjs && node --check runtime/runtime.mjs && node --check runtime/plugin.mjs && node --check runtime/workspace.mjs && bash scripts/build-worker.sh"
+    "build": "node scripts/build.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh": "0.2.3-alpha.3",
-    "@deepseek-ai/dsh-tools": "0.2.3-alpha.3"
+    "@deepseek-ai/dsh-tools": "0.2.3-alpha.3",
+    "ignore": "7.0.5"
   }
 }
